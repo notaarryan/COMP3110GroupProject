@@ -46,6 +46,12 @@ class ContextSimilarityTests(unittest.TestCase):
         self.assertEqual(context_similarity("code", ""), 0.0)
         self.assertEqual(context_similarity("Foo", "foo"), 1.0)
 
+    def test_punctuation_only_contexts(self):
+        # No word tokens on either side: only identical text is a match.
+        self.assertEqual(context_similarity("} ; ) (", "{ ;"), 0.0)
+        self.assertEqual(context_similarity("}  }", "} }"), 1.0)
+        self.assertEqual(context_similarity("}", "int x"), 0.0)
+
 
 class CombinedSimilarityTests(unittest.TestCase):
     def test_applies_agreed_weights(self):

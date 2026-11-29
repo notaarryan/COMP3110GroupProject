@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import difflib
+import functools
 import os
 import re
 import shutil
@@ -82,7 +83,9 @@ def read_lines(path: str) -> list[str]:
     ['one\\x0ctwo', 'three']
     >>> tmp.cleanup()
     """
-    with open(path, "r", encoding="utf-8", errors="replace", newline="") as handle:
+    # utf-8-sig drops a leading BOM, so line 1 of a file saved with a BOM
+    # still matches line 1 of the same file saved without one.
+    with open(path, "r", encoding="utf-8-sig", errors="replace", newline="") as handle:
         text = handle.read()
 
     lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
@@ -120,9 +123,35 @@ def get_context(lines: list[str], index: int, window: int = CONTEXT_WINDOW) -> s
     return " ".join(part for part in (above + below) if part)
 
 
+def _is_gnu_diff(executable: str) -> bool:
+    """True if `executable --version` identifies itself as GNU diffutils."""
+    try:
+        completed = subprocess.run(
+            [executable, "--version"], capture_output=True, text=True, timeout=5,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return "GNU diffutils" in completed.stdout
+
+
+@functools.lru_cache(maxsize=None)
+def gnu_diff_executable() -> str | None:
+    """Path to a GNU diff, or None.
+
+    Having *a* `diff` on PATH isn't enough: macOS ships BSD diff, which
+    rejects --unchanged-line-format. Homebrew installs GNU diff as `gdiff`
+    unless its gnubin directory is on PATH, so check that name too.
+    """
+    for name in ("diff", "gdiff"):
+        path = shutil.which(name)
+        if path and _is_gnu_diff(path):
+            return path
+    return None
+
+
 def gnu_diff_available() -> bool:
-    """True if GNU diff is on PATH."""
-    return shutil.which("diff") is not None
+    """True if GNU diff (not BSD or other diffs) is on PATH."""
+    return gnu_diff_executable() is not None
 
 
 def _unchanged_difflib(old_norm: list[str], new_norm: list[str]) -> list[tuple[int, int]]:
@@ -145,6 +174,10 @@ def _unchanged_gnu(old_norm: list[str], new_norm: list[str]) -> list[tuple[int, 
     Linux and macOS but silently yields zero pairs under Git for Windows,
     where the newline doesn't survive into diff.exe's arguments.
     """
+    executable = gnu_diff_executable()
+    if executable is None:
+        raise RuntimeError("GNU diff is not on PATH")
+
     with tempfile.TemporaryDirectory() as workdir:
         old_path = os.path.join(workdir, "old")
         new_path = os.path.join(workdir, "new")
@@ -153,7 +186,7 @@ def _unchanged_gnu(old_norm: list[str], new_norm: list[str]) -> list[tuple[int, 
                 handle.writelines(line + "\n" for line in lines)
 
         completed = subprocess.run(
-            ["diff",
+            [executable,
              "--unchanged-line-format==",
              "--old-line-format=-",
              "--new-line-format=+",
@@ -213,7 +246,7 @@ def detect_unchanged(
     if backend == "auto":
         backend = "gnu" if gnu_diff_available() else "difflib"
     if backend == "gnu" and not gnu_diff_available():
-        raise RuntimeError("backend='gnu' requested but diff is not on PATH")
+        raise RuntimeError("backend='gnu' requested but GNU diff is not on PATH")
 
     finder = _unchanged_gnu if backend == "gnu" else _unchanged_difflib
     pairs = finder(old.normalized, new.normalized)
