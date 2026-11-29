@@ -74,7 +74,10 @@ combined_similarity(content_a, content_b, context_a, context_b) -> float
 
 # simhash.py
 candidate_sets(result, k=15) -> dict[int, list[int]]
-    # left index -> up to k right indices, ranked by Hamming distance
+    # left index -> up to k right indices, best first, ranked by
+    # 0.6 * content + 0.4 * context SimHash similarity (1 - hamming / 64)
+generate_candidates(left, right, norm_old, norm_new, k=15) -> dict[int, list[int]]
+    # same thing from plain lists; candidate_sets calls this
 
 # resolve.py
 DEFAULT_THRESHOLD = 0.45
@@ -97,8 +100,9 @@ else inside these modules is private and up to its owner.
   the target line, clamps at file edges and skips blanks.
 
 We use GNU diff because the paper specifies Unix diff and the two disagree on
-roughly 2% of unchanged pairs. It falls back to `difflib` when `diff` isn't on
-PATH, and `DiffResult.backend` records which ran.
+roughly 2% of unchanged pairs. It falls back to `difflib` when no GNU diff
+(`diff` or Homebrew's `gdiff`) is on PATH, which includes stock macOS since
+its `diff` is BSD diff. `DiffResult.backend` records which ran.
 
 ## Worked example (slides 24 to 28)
 

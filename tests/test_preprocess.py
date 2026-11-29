@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import os
 import sys
+import tempfile
 import unittest
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, REPO_ROOT)
 
 from preprocess import (  # noqa: E402
+    _is_gnu_diff,
     detect_unchanged,
     get_context,
     gnu_diff_available,
@@ -140,6 +142,31 @@ class BackendTests(unittest.TestCase):
         new = preprocess_file(data("slide24_new.java"))
         with self.assertRaises(ValueError):
             detect_unchanged(old, new, backend="bogus")
+
+
+class GnuDetectionTests(unittest.TestCase):
+    def test_non_gnu_diff_is_rejected(self):
+        # A stand-in for macOS's BSD diff: on PATH, but not GNU diffutils.
+        if os.name == "nt":
+            self.skipTest("uses a POSIX shell script")
+        with tempfile.TemporaryDirectory() as workdir:
+            fake = os.path.join(workdir, "diff")
+            with open(fake, "w") as handle:
+                handle.write("#!/bin/sh\necho 'Apple diff (based on FreeBSD diff)'\n")
+            os.chmod(fake, 0o755)
+            self.assertFalse(_is_gnu_diff(fake))
+
+    def test_missing_executable_is_rejected(self):
+        self.assertFalse(_is_gnu_diff(os.path.join(DATA, "no_such_diff")))
+
+
+class EncodingTests(unittest.TestCase):
+    def test_utf8_bom_is_stripped(self):
+        with tempfile.TemporaryDirectory() as workdir:
+            path = os.path.join(workdir, "bom.txt")
+            with open(path, "wb") as handle:
+                handle.write(b"\xef\xbb\xbfint x;\r\nint y;\r\n")
+            self.assertEqual(read_lines(path), ["int x;", "int y;"])
 
 
 class EdgeCaseTests(unittest.TestCase):
