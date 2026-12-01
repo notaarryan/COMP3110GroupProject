@@ -80,16 +80,53 @@ generate_candidates(left, right, norm_old, norm_new, k=15) -> dict[int, list[int
     # same thing from plain lists; candidate_sets calls this
 
 # resolve.py
-DEFAULT_THRESHOLD = 0.45
-resolve(result, candidates, threshold=DEFAULT_THRESHOLD) -> dict[int, list[int]]
+resolve(result, candidates, threshold) -> dict[int, list[int]]
 
 # split.py
 detect_splits(result, mapping) -> dict[int, list[int]]
 ```
 
 `resolve` and `detect_splits` return a new mapping and leave their inputs
-alone. `DEFAULT_THRESHOLD` is a proposal, not an agreed value. Everything
+alone. The proposed threshold of 0.45 is not agreed, so P4 requires an explicit
+finite value in [0, 1] rather than supplying a production default. Everything
 else inside these modules is private and up to its owner.
+
+## P4 behavior and P5 handoff
+
+`resolve` returns the unchanged mapping merged with accepted singleton pairs.
+It copies the dict and its value lists. It only considers supplied P3 pairs
+whose endpoints are in `left_list` / `right_list` and are not already mapped.
+Duplicate pairs are scored once using P2's `combined_similarity` and P1's
+`old_context` / `new_context` helpers on normalized lines. P3's hash ranking is
+not the final similarity score. Blank lines retain P2's existing semantics
+(two blank contents score 1.0); no special blank-line filter is applied.
+
+Scores must be strictly greater than the threshold. Pairs are sorted by
+descending score, ascending old index, then ascending new index, and accepted
+only if both endpoints remain free. Losing old lines can use fallback
+candidates. This deterministic greedy policy does not guarantee a globally
+maximum-weight or maximum-cardinality assignment. For M candidate pairs,
+sorting costs O(M log M) time and O(M) auxiliary space, excluding scoring and
+copying the existing mapping. P4 neither expands P3's candidates nor detects
+splits or prints line numbers.
+
+P5 integration (the caller supplies `threshold`):
+
+```python
+from resolve import resolve
+from simhash import candidate_sets
+
+mapping = resolve(result, candidate_sets(result), threshold=threshold)
+used_new = {j for targets in mapping.values() for j in targets}
+remaining_old = [i for i in result.left_list if i not in mapping]
+remaining_new = [j for j in result.right_list if j not in used_new]
+# When split.py is available:
+# mapping = detect_splits(result, mapping)
+```
+
+The original unmatched lists stay unchanged; P5 must use the merged mapping to
+exclude endpoints already claimed by P4. P1-P4 integration is tested with the
+slide 24 files using difflib; P5 and CLI integration remain pending.
 
 ## Stage 1 decisions
 
@@ -123,7 +160,8 @@ the closing brace (`8-9`); `difflib` picks `7-9`, which later becomes a crossing
 
 1. What is the threshold? The deck only says "a predefined threshold". Nand
    owns tuning it in Phase 2, but P4 needs a starting value in Phase 1. I
-   propose 0.45 and revisiting it with real data.
+   propose 0.45 and revisiting it with real data. P4 currently requires the
+   caller to choose explicitly.
 2. Who writes mapping entries? P4 writes matches and P5 writes splits, so
    both touch the same mapping. The current signatures assume P4 and P5 each
    return a new dict instead of mutating, so a bug in one stage can't
