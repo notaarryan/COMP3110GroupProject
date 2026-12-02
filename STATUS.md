@@ -1,6 +1,6 @@
 # Project status
 
-Last updated: 2026-11-29. Signatures and conventions are in `INTERFACE.md`.
+Last updated: 2026-12-01. Signatures and conventions are in `INTERFACE.md`.
 
 ## Stages
 
@@ -9,7 +9,7 @@ Last updated: 2026-11-29. Signatures and conventions are in `INTERFACE.md`.
 | P1 preprocessing and diff | `preprocess.py` | Ujwal | Done; recent fixes awaiting owner review |
 | P2 similarity | `similarity.py` | Tobi | Done; recent fixes awaiting owner review |
 | P3 SimHash candidates | `simhash.py` | Aryan | Done; awaiting review |
-| P4 conflict resolution | `resolve.py` | Nand | Not in repo yet |
+| P4 conflict resolution | `resolve.py` | Nand | Implemented; policy and P1-P4 integration tests pass |
 | P5 line splits | `split.py` | Nifemi | Not in repo yet |
 | P5 CLI | `lhdiff.py` | Nifemi | Not in repo yet |
 
@@ -19,8 +19,17 @@ Last updated: 2026-11-29. Signatures and conventions are in `INTERFACE.md`.
 python -m unittest discover -s tests
 ```
 
-74 tests run: 2 skipped, 1 expected failure, the rest pass. The skipped tests
+94 tests run: 2 skipped, 1 expected failure, the rest pass. The skipped tests
 need GNU diff.
+
+P4's 20 tests can also be run separately:
+
+```
+python3 -m unittest discover -s tests -p test_resolve.py -v
+```
+
+These cover stub-scored conflict policy and real P1-P4 integration, including
+the slide 24 fixture with difflib. No third-party dependencies were added.
 
 ## Recent changes to review
 
@@ -43,7 +52,8 @@ need GNU diff.
 
 - [ ] Ujwal and Tobi review the P1 and P2 changes
 - [ ] Run the tests on a machine with GNU diff
-- [ ] P4: agree on the threshold and handle blank lines
-      (`content_similarity("", "")` is 1.0)
+- [ ] Agree on the threshold; P4 requires an explicit caller value.
+      Blank lines currently retain P2's scoring (`content_similarity("", "")`
+      is 1.0); changing that policy requires a group decision.
 - [ ] P5: line splits and CLI
 - [ ] End-to-end run on the slide examples
