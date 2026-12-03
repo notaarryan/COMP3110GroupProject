@@ -10,8 +10,8 @@ Last updated: 2026-12-01. Signatures and conventions are in `INTERFACE.md`.
 | P2 similarity | `similarity.py` | Tobi | Done; recent fixes awaiting owner review |
 | P3 SimHash candidates | `simhash.py` | Aryan | Done; awaiting review |
 | P4 conflict resolution | `resolve.py` | Nand | Implemented; policy and P1-P4 integration tests pass |
-| P5 line splits | `split.py` | Nifemi | Not in repo yet |
-| P5 CLI | `lhdiff.py` | Nifemi | Not in repo yet |
+| P5 line splits | `split.py` | Nifemi | Done |
+| P5 CLI | `lhdiff.py` | Nifemi | Done |
 
 ## Tests
 
