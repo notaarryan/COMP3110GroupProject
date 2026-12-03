@@ -126,7 +126,7 @@ remaining_new = [j for j in result.right_list if j not in used_new]
 
 The original unmatched lists stay unchanged; P5 must use the merged mapping to
 exclude endpoints already claimed by P4. P1-P4 integration is tested with the
-slide 24 files using difflib; P5 and CLI integration remain pending.
+slide 24 files using difflib;
 
 ## Stage 1 decisions
 
