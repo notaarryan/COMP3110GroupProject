@@ -1,6 +1,6 @@
 # Project status
 
-Last updated: 2026-12-01. Signatures and conventions are in `INTERFACE.md`.
+Last updated: 2026-12-03. Signatures and conventions are in `INTERFACE.md`.
 
 ## Stages
 
@@ -10,7 +10,7 @@ Last updated: 2026-12-01. Signatures and conventions are in `INTERFACE.md`.
 | P2 similarity | `similarity.py` | Tobi | Done; recent fixes awaiting owner review |
 | P3 SimHash candidates | `simhash.py` | Aryan | Done; awaiting review |
 | P4 conflict resolution | `resolve.py` | Nand | Implemented; policy and P1-P4 integration tests pass |
-| P5 line splits | `split.py` | Nifemi | Done |
+| P5 line splits | `split.py` | Nifemi | Done; recent fixes awaiting owner review |
 | P5 CLI | `lhdiff.py` | Nifemi | Done |
 
 ## Tests
@@ -19,8 +19,14 @@ Last updated: 2026-12-01. Signatures and conventions are in `INTERFACE.md`.
 python -m unittest discover -s tests
 ```
 
-94 tests run: 2 skipped, 1 expected failure, the rest pass. The skipped tests
+101 tests run: 2 skipped, 1 expected failure, the rest pass. The skipped tests
 need GNU diff.
+
+The evaluation dataset is in `dataset/`. Check its answer keys with:
+
+```
+python3 scripts/validate_dataset.py
+```
 
 P4's 20 tests can also be run separately:
 
@@ -33,6 +39,10 @@ the slide 24 fixture with difflib. No third-party dependencies were added.
 
 ## Recent changes to review
 
+- `split.py`: a split no longer replaces a better existing match; it can take
+  a fragment from a weak P4 match (see `INTERFACE.md`, P5 split rules); and
+  it skips runs that provably can't reach the threshold, which made a
+  400-line rewrite about 60x faster with the same results.
 - `preprocess.py`: checks that `diff` is really GNU diff (macOS ships BSD
   diff) and strips a UTF-8 BOM.
 - `similarity.py`: different punctuation-only contexts no longer score 1.0.
@@ -47,6 +57,12 @@ the slide 24 fixture with difflib. No third-party dependencies were added.
   line is a candidate. It still falls within k = 15; P4 re-scores it.
 - On slide 24 with difflib, stage 1 maps old 7 to new 9, so old 8 cannot
   reach its true match. See `INTERFACE.md`.
+- Very long lines are slow. Levenshtein (P2, also used by `split.py`) is pure
+  Python and its cost grows with the square of the line length: one
+  6,900-character line split in two took about 5 s in P4 and 4 s in
+  `split.py`. Normal source lines are far shorter. A compiled library such
+  as `rapidfuzz` would fix this but would be the first third-party
+  dependency.
 
 ## To do
 
@@ -55,5 +71,7 @@ the slide 24 fixture with difflib. No third-party dependencies were added.
 - [ ] Agree on the threshold; P4 requires an explicit caller value.
       Blank lines currently retain P2's scoring (`content_similarity("", "")`
       is 1.0); changing that policy requires a group decision.
-- [ ] P5: line splits and CLI
-- [ ] End-to-end run on the slide examples
+- [x] P5: line splits and CLI
+- [x] End-to-end run on the slide examples and `dataset/new` (all 5 split
+      pairs fully correct with difflib; slide 24 has the brace issue above)
+- [ ] Nifemi reviews the `split.py` changes

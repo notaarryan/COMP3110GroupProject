@@ -128,6 +128,18 @@ The original unmatched lists stay unchanged; P5 must use the merged mapping to
 exclude endpoints already claimed by P4. P1-P4 integration is tested with the
 slide 24 files using difflib;
 
+## P5 split rules
+
+`detect_splits` checks every line in `left_list` for a run of 2 or more
+consecutive new lines whose joined text (whitespace removed) has content
+similarity of at least `SPLIT_THRESHOLD` (0.85). A split is accepted only if
+it scores higher than the line's current match, if it has one.
+
+A split may take a fragment that P4 matched to a different old line when that
+match's content similarity is below `SPLIT_THRESHOLD`, so weaker than any
+accepted split. That other old line then has no entry in the returned mapping
+(deleted). Lines matched by diff are never taken.
+
 ## Stage 1 decisions
 
 - Lines are lowercased, whitespace runs collapsed to one space, ends
@@ -143,7 +155,25 @@ its `diff` is BSD diff. `DiffResult.backend` records which ran.
 
 ## Worked example (slides 24 to 28)
 
-There is no CLI yet, so run stage 1 on its own. Expected output, 1-indexed:
+The full pipeline runs from the CLI and prints 1-indexed `old-new` pairs.
+Deleted old lines are not printed. With difflib:
+
+```
+python lhdiff.py tests/data/slide24_old.java tests/data/slide24_new.java --backend difflib
+
+1-1
+2-3
+3-4
+4-5
+5-6
+6-7
+7-9
+```
+
+Old line 8 is missing (treated as deleted) because of the difflib brace choice
+explained below.
+
+Stage 1 on its own, with GNU diff:
 
 ```
 python preprocess.py tests/data/slide24_old.java tests/data/slide24_new.java

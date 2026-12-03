@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import re
 import sys
+from dataclasses import dataclass, field
 from pathlib import Path
 
 MAPPING_LINE = re.compile(r"^(\d+)-(\d+(?:,\d+)*)?$")
@@ -59,24 +60,34 @@ def parse_mapping(path: Path, errors: list[str]) -> list[tuple[int, list[int]]]:
     return entries
 
 
-def parse_notes(path: Path) -> dict[str, dict] | None:
+@dataclass
+class Notes:
+    """The edit list in a pair's NOTES.md (1-indexed line numbers)."""
+
+    split: dict[int, list[int]] = field(default_factory=dict)   # old -> new lines
+    split_modified: set[int] = field(default_factory=set)       # splits also edited
+    modified: dict[int, list[int]] = field(default_factory=dict)
+    deleted: set[int] = field(default_factory=set)
+    added: set[int] = field(default_factory=set)                # new lines
+
+
+def parse_notes(path: Path) -> Notes | None:
     """The edit list from NOTES.md, or None if it has no entries in our format."""
-    notes: dict[str, dict] = {"split": {}, "split_modified": set(), "modified": {},
-                              "deleted": set(), "added": set()}
+    notes = Notes()
     found = False
     for line in read_lines(path):
         line = line.strip()
         if match := NOTE_SPLIT.match(line):
             old, first, last = (int(g) for g in match.groups()[:3])
-            notes["split"][old] = list(range(first, last + 1))
+            notes.split[old] = list(range(first, last + 1))
             if match.group(4):
-                notes["split_modified"].add(old)
+                notes.split_modified.add(old)
         elif match := NOTE_MODIFIED.match(line):
-            notes["modified"][int(match.group(1))] = [int(match.group(2))]
+            notes.modified[int(match.group(1))] = [int(match.group(2))]
         elif match := NOTE_DELETED.match(line):
-            notes["deleted"].add(int(match.group(1)))
+            notes.deleted.add(int(match.group(1)))
         elif match := NOTE_ADDED.match(line):
-            notes["added"].add(int(match.group(1)))
+            notes.added.add(int(match.group(1)))
         else:
             continue
         found = True
@@ -100,7 +111,7 @@ def check_pair(folder: Path) -> tuple[list[str], list[str], dict[str, int]]:
     if notes is None:
         warnings.append("NOTES.md missing or has no edit list; content checks can't "
                         "exempt lines marked as modified")
-    modified = set(notes["modified"]) | notes["split_modified"] if notes else set()
+    modified = set(notes.modified) | notes.split_modified if notes else set()
 
     # Every old line 1..N exactly once, in order.
     olds = [old_no for old_no, _ in entries]
@@ -167,22 +178,19 @@ def check_pair(folder: Path) -> tuple[list[str], list[str], dict[str, int]]:
 
     # NOTES.md must describe exactly the edits the mapping contains.
     if notes is not None:
-        derived = {
-            "split": {o: t for o, t in entries if len(t) > 1},
-            "modified": {o: t for o, t in entries if len(t) == 1 and o in notes["modified"]},
-            "deleted": {o for o, t in entries if not t},
-            "added": set(added),
-        }
-        if notes["split"] != derived["split"]:
-            errors.append(f"NOTES.md splits {notes['split']} != mapping.txt splits {derived['split']}")
-        if notes["modified"] != derived["modified"]:
-            errors.append(f"NOTES.md modified lines {notes['modified']} don't match mapping.txt")
-        if notes["deleted"] != derived["deleted"]:
-            errors.append(f"NOTES.md deleted {sorted(notes['deleted'])} != "
-                          f"mapping.txt deleted {sorted(derived['deleted'])}")
-        if notes["added"] != derived["added"]:
-            errors.append(f"NOTES.md added {sorted(notes['added'])} != "
-                          f"new lines used by no old line {sorted(derived['added'])}")
+        splits = {o: t for o, t in entries if len(t) > 1}
+        modified_lines = {o: t for o, t in entries if len(t) == 1 and o in notes.modified}
+        deleted = {o for o, t in entries if not t}
+        if notes.split != splits:
+            errors.append(f"NOTES.md splits {notes.split} != mapping.txt splits {splits}")
+        if notes.modified != modified_lines:
+            errors.append(f"NOTES.md modified lines {notes.modified} don't match mapping.txt")
+        if notes.deleted != deleted:
+            errors.append(f"NOTES.md deleted {sorted(notes.deleted)} != "
+                          f"mapping.txt deleted {sorted(deleted)}")
+        if notes.added != set(added):
+            errors.append(f"NOTES.md added {sorted(notes.added)} != "
+                          f"new lines used by no old line {added}")
     return errors, warnings, stats
 
 
