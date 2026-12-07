@@ -231,6 +231,70 @@ the notes, that a split's joined new lines equal the old line with whitespace
 removed (unless the notes say "and modified"), and the course minimum
 (5 pairs, 50 mappings). It does not import the LHDiff code.
 
+`dataset_loader.py` (P1, Ujwal) reads both trees and hands back the ground
+truth. It does not run LHDiff or score anything. `Location` mirrors the XML
+and is 1-indexed, so it can be checked against the file by eye.
+`EvalPair.expected` is the scoring interface and is 0-indexed, matching the
+convention above and the mapping `lhdiff.run()` returns, so the two compare
+directly. XML line N is index N - 1 there.
+
+```python
+load_test(xml_path) -> TestCase               # one XML and its .java versions
+load_dataset(root) -> list[TestCase]          # every *.xml under root, sorted by path
+evaluation_pairs(test) -> Iterator[EvalPair]  # one per version other than 1
+```
+
+```python
+@dataclass
+class Location:
+    orig: int                  # 1-indexed line in version 1
+    new: int | None            # 1-indexed line in this version, None if deleted
+    alts: list[int]            # other acceptable NEW values
+
+@dataclass
+class Version:
+    number: int
+    checked: bool              # the CHECKED attribute, carried through only
+    locations: list[Location]  # as written, duplicates kept
+
+@dataclass
+class TestCase:
+    name: str                  # TEST NAME, e.g. "TEST10"
+    file: str                  # TEST FILE, e.g. "RefreshLocal.java"
+    stem: str                  # xml filename without .xml, e.g. "RefreshLocal"
+    xml_path: Path
+    sources: dict[int, Path]   # version number -> <stem>_<N>.java
+    versions: list[Version]    # as written, version 1 included
+
+@dataclass(frozen=True)
+class EvalPair:
+    stem: str
+    name: str
+    old_path: Path             # always <stem>_1.java
+    new_path: Path             # <stem>_<version>.java
+    version: int
+    expected: dict[int, set[int]]  # 0-indexed old -> acceptable 0-indexed new
+```
+
+`expected` holds only the lines the XML lists. An unlisted line is not part
+of the ground truth and should not be scored. An empty set means the line
+was deleted. Use `stem` to tell tests apart, since `name` repeats (`TEST3`
+names three of the instructor's tests). A malformed XML, a missing `.java`
+version or a `VERSION` with no `LOCATION` raises `DatasetError` (a
+`ValueError`) naming the file. `evaluation_pairs` also refuses a scored
+version that lists one `ORIG` twice or puts an `ALT` on a deleted line,
+because neither fits one set per old line.
+
+After `from dataset_loader import load_dataset, evaluation_pairs`, a scorer
+walks the pairs like this:
+
+```python
+for test in load_dataset("dataset/provided"):
+    for pair in evaluation_pairs(test):
+        for old_line, acceptable in pair.expected.items():
+            deleted = not acceptable  # empty set: the line was deleted
+```
+
 ## Open questions for the group
 
 1. What is the threshold? The deck only says "a predefined threshold". Nand

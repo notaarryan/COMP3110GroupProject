@@ -1,0 +1,7 @@
+<TEST NAME="noloc" FILE="loader_noloc.java">
+ <VERSION NUMBER="1" CHECKED="TRUE">
+    <LOCATION ORIG="1" NEW="1" />
+ </VERSION>
+ <VERSION NUMBER="2" CHECKED="TRUE">
+ </VERSION>
+</TEST>
