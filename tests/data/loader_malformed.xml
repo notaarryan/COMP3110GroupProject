@@ -1,0 +1,8 @@
+<TEST NAME="malformed" FILE="loader_malformed.java">
+ <VERSION NUMBER="1" CHECKED="TRUE">
+    <LOCATION ORIG="1" NEW="1" />
+ </VERSION>
+ <VERSION NUMBER="2" CHECKED="TRUE">
+    <LOCATION ORIG="1" NEW="1" >
+ </VERSION>
+</TEST>

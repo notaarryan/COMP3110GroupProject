@@ -1,0 +1,8 @@
+<TEST NAME="missing" FILE="loader_missing.java">
+ <VERSION NUMBER="1" CHECKED="TRUE">
+    <LOCATION ORIG="1" NEW="1" />
+ </VERSION>
+ <VERSION NUMBER="2" CHECKED="TRUE">
+    <LOCATION ORIG="1" NEW="1" />
+ </VERSION>
+</TEST>
