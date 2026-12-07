@@ -186,6 +186,51 @@ right_list  2, 4, 6, 7, 8
 Old lines 7 and 8 both normalize to `}`. GNU diff pairs the closing brace with
 the closing brace (`8-9`); `difflib` picks `7-9`, which later becomes a crossing.
 
+## Dataset format
+
+`dataset/provided/` is the instructor's dataset and `dataset/new/` is ours.
+Both use the same flat layout. Test `<name>` is `<name>_1.java` (old),
+`<name>_2.java` (new) and `<name>.xml` (ground truth). Our pairs also have a
+`<name>_NOTES.md` describing the edits.
+
+```xml
+<TEST NAME="split01" FILE="split01.java">
+ <VERSION NUMBER="1" CHECKED="TRUE">
+    <LOCATION ORIG="1" NEW="1" />
+ </VERSION>
+ <VERSION NUMBER="2" CHECKED="TRUE">
+    <LOCATION ORIG="1" NEW="1" />
+    <LOCATION ORIG="5" NEW="-1" />
+    <LOCATION ORIG="20" NEW="21" >
+      <ALT NEW="22"/>
+      <ALT NEW="23"/>
+    </LOCATION>
+ </VERSION>
+</TEST>
+```
+
+- Line numbers in the XML are 1-indexed. `NEW="-1"` means the old line was
+  deleted. There is one `LOCATION` per old line, in ascending `ORIG` order.
+- VERSION N maps lines of `<name>_1` to lines of `<name>_N`. VERSION 1 is
+  the old file compared with itself (identity) and is **not scored**.
+  Evaluation uses VERSION 2 (the instructor's `BaseTypes` goes up to 7).
+- **Scoring:** a prediction for an old line counts as correct if it equals
+  `NEW` or any of that `LOCATION`'s `<ALT NEW=".."/>` children. Only
+  VERSION 2 (and higher) is scored; VERSION 1 is not.
+- A line split across several new lines has its **first** new line as `NEW`
+  and each of the others as an `ALT`, the same syntax as the instructor's
+  `RefreshLocal.xml`. The range is also recorded in `<name>_NOTES.md`
+  (e.g. "old line 20 split into new lines 21-23"), and the validator checks
+  that the two agree.
+- Several old lines merged into one new line each get their own `LOCATION`
+  pointing to that new line.
+
+`scripts/validate_dataset.py` checks this structure, the line ranges (`NEW`
+and `ALT`), that each `ALT` differs from `NEW`, that split ranges agree with
+the notes, that a split's joined new lines equal the old line with whitespace
+removed (unless the notes say "and modified"), and the course minimum
+(5 pairs, 50 mappings). It does not import the LHDiff code.
+
 ## Open questions for the group
 
 1. What is the threshold? The deck only says "a predefined threshold". Nand

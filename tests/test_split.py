@@ -57,7 +57,7 @@ class SplitTests(unittest.TestCase):
 
     def test_takes_a_fragment_from_a_weak_match(self):
         # The deleted println was weakly matched to a fragment of the split
-        # signature; that used to block the split (dataset split_05).
+        # signature; that used to block the split (dataset split05).
         result = stage1(
             ["a();", "void process(String name, long count, boolean flag) {",
              'System.out.println("importing " + name);', "b();"],

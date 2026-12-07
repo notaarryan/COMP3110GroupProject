@@ -1,6 +1,6 @@
 # Project status
 
-Last updated: 2026-12-03. Signatures and conventions are in `INTERFACE.md`.
+Last updated: 2026-12-07. Signatures and conventions are in `INTERFACE.md`.
 
 ## Stages
 
@@ -19,14 +19,24 @@ Last updated: 2026-12-03. Signatures and conventions are in `INTERFACE.md`.
 python -m unittest discover -s tests
 ```
 
-101 tests run: 2 skipped, 1 expected failure, the rest pass. The skipped tests
+103 tests run: 2 skipped, 1 expected failure, the rest pass. The skipped tests
 need GNU diff.
 
-The evaluation dataset is in `dataset/`. Check its answer keys with:
+## Dataset
+
+`dataset/new/` holds our 25 hand-made pairs (5 each of datastruct, rename,
+reorder, split and wrap) with 1,642 scored mappings, in the instructor's
+format (see `INTERFACE.md`, Dataset format). `dataset/provided/` is the
+instructor's dataset and is not edited. Check the ground truth with:
 
 ```
-python3 scripts/validate_dataset.py
+python3 scripts/validate_dataset.py              # dataset/new
+python3 scripts/validate_dataset.py --provided   # also dataset/provided
 ```
+
+With `--provided`, `FontData` and `SaveManager` fail because of typos in the
+instructor's VERSION 1 (identity) blocks. VERSION 1 is not scored, so these
+don't affect evaluation.
 
 P4's 20 tests can also be run separately:
 
@@ -39,6 +49,11 @@ the slide 24 fixture with difflib. No third-party dependencies were added.
 
 ## Recent changes to review
 
+- `dataset/new/`: converted from per-pair folders with `mapping.txt` to the
+  instructor's flat XML format (`split_01/old.java` became `split01_1.java`,
+  and so on). The mappings were converted unchanged; a split's first new line
+  is `NEW` and the rest are `<ALT>` children. `scripts/validate_dataset.py`
+  was rewritten for the XML format.
 - `split.py`: a split no longer replaces a better existing match; it can take
   a fragment from a weak P4 match (see `INTERFACE.md`, P5 split rules); and
   it skips runs that provably can't reach the threshold, which made a
@@ -66,6 +81,8 @@ the slide 24 fixture with difflib. No third-party dependencies were added.
 
 ## To do
 
+- [ ] Write the evaluation scorer: read each `<name>.xml`, score VERSION 2
+      only, and count a prediction as correct if it equals `NEW` or any `ALT`
 - [ ] Ujwal and Tobi review the P1 and P2 changes
 - [ ] Run the tests on a machine with GNU diff
 - [ ] Agree on the threshold; P4 requires an explicit caller value.
