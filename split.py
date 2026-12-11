@@ -9,7 +9,7 @@ from preprocess import DiffResult
 from similarity import content_similarity
 
 #: Minimum similarity between an old line and the joined new lines.
-#: A starting value, to be tuned on the Phase 2 dataset.
+#: Current default, pending tuning on the dataset (INTERFACE.md).
 SPLIT_THRESHOLD = 0.85
 
 

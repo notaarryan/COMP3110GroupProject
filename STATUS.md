@@ -1,6 +1,6 @@
 # Project status
 
-Last updated: 2026-12-07. Signatures and conventions are in `INTERFACE.md`.
+Last updated: 2026-12-10. Signatures and conventions are in `INTERFACE.md`.
 
 ## Stages
 
@@ -11,7 +11,10 @@ Last updated: 2026-12-07. Signatures and conventions are in `INTERFACE.md`.
 | P3 SimHash candidates | `simhash.py` | Aryan | Done; awaiting review |
 | P4 conflict resolution | `resolve.py` | Nand | Implemented; policy and P1-P4 integration tests pass |
 | P5 line splits | `split.py` | Nifemi | Done; recent fixes awaiting owner review |
-| P5 CLI | `lhdiff.py` | Nifemi | Done |
+| P5 CLI | `lhdiff.py` | Nifemi | Done; prints the course table (header, one row per old line, -1 for no match) |
+| Dataset loader | `dataset_loader.py` | Ujwal | Done |
+| Scoring library | `scorer.py` | Tobi | Done |
+| Evaluation runner | `scripts/evaluate.py` | Aryan | Done; LHDiff vs plain-diff baseline, CSV/JSON in `results/` |
 
 ## Tests
 
@@ -19,8 +22,8 @@ Last updated: 2026-12-07. Signatures and conventions are in `INTERFACE.md`.
 python -m unittest discover -s tests
 ```
 
-103 tests run: 2 skipped, 1 expected failure, the rest pass. The skipped tests
-need GNU diff.
+158 tests run: 2 skipped, 1 expected failure, the rest pass. The skipped tests
+need GNU diff. `README.md` has the setup, usage and evaluation instructions.
 
 ## Dataset
 
@@ -49,6 +52,14 @@ the slide 24 fixture with difflib. No third-party dependencies were added.
 
 ## Recent changes to review
 
+- `lhdiff.py`: the CLI prints the course's table (a header, then every old
+  line with its new line right-aligned, -1 for no match); a split prints its
+  first new line, and `--verbose` lists the whole split. `lhdiff.run()` is
+  unchanged.
+- `scorer.py`: docstrings; a file that fails to load or run is reported and
+  skipped instead of stopping the run (exit status 1). Scores are unchanged.
+- `dataset_loader.py`: `TestCase.__test__ = False`, so pytest doesn't try to
+  collect it.
 - `dataset/new/`: converted from per-pair folders with `mapping.txt` to the
   instructor's flat XML format (`split_01/old.java` became `split01_1.java`,
   and so on). The mappings were converted unchanged; a split's first new line
@@ -81,14 +92,24 @@ the slide 24 fixture with difflib. No third-party dependencies were added.
 
 ## To do
 
-- [ ] Write the evaluation scorer: read each `<name>.xml`, score VERSION 2
-      only, and count a prediction as correct if it equals `NEW` or any `ALT`
-- [ ] Ujwal and Tobi review the P1 and P2 changes
-- [ ] Run the tests on a machine with GNU diff
-- [ ] Agree on the threshold; P4 requires an explicit caller value.
-      Blank lines currently retain P2's scoring (`content_similarity("", "")`
-      is 1.0); changing that policy requires a group decision.
-- [x] P5: line splits and CLI
-- [x] End-to-end run on the slide examples and `dataset/new` (all 5 split
-      pairs fully correct with difflib; slide 24 has the brace issue above)
-- [ ] Nifemi reviews the `split.py` changes
+Done:
+
+- [x] P1-P5 pipeline and CLI, with the course's output format
+- [x] Dataset: 25 pairs in the instructor's XML format, validated
+- [x] Dataset loader (`dataset_loader.py`), scoring library (`scorer.py`)
+      and evaluation runner (`scripts/evaluate.py`)
+- [x] README with setup, usage, dataset and evaluation instructions
+
+Left:
+
+- [ ] Tune the 0.45 match threshold and the 0.85 split cutoff on the dataset
+      with `scripts/evaluate.py` (Nand)
+- [ ] Decide the blank-line policy: two blank lines score at least 0.6, so
+      blank lines pair up by context alone (group)
+- [ ] Optional: merge detection, the mirror of split detection (Nifemi)
+- [ ] Optional: let stage 4 revisit diff matches of lone `}` and blank
+      lines, which reordered code can pin to the wrong place
+- [ ] Optional: add a merge pair and a multi-version pair to the dataset
+- [ ] Run the GNU diff backend once on Linux (Ujwal)
+- [ ] Ujwal, Tobi and Nifemi review the recent changes to their modules
+- [ ] Write the report and make the team slide (group)

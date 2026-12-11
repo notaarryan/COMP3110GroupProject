@@ -1,7 +1,10 @@
 """Tests for split.py and lhdiff.py (P5)."""
 
+import contextlib
+import io
 import os
 import random
+import shutil
 import sys
 import tempfile
 import unittest
@@ -9,7 +12,7 @@ import unittest
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, REPO_ROOT)
 
-from lhdiff import format_mapping, run  # noqa: E402
+from lhdiff import format_mapping, main, run  # noqa: E402
 from preprocess import preprocess  # noqa: E402
 from similarity import content_similarity  # noqa: E402
 from split import SPLIT_THRESHOLD, _best_run, detect_splits  # noqa: E402
@@ -42,7 +45,30 @@ class SplitTests(unittest.TestCase):
         self.assertEqual(mapping[0], [1])
 
     def test_output_is_one_indexed(self):
-        self.assertEqual(format_mapping({1: [3], 0: [0, 1]}), ["1-1,2", "2-4"])
+        # The course's table: a header, then one row per old line, numbers
+        # right-aligned. Old line 3 is unmatched; a split prints its first line.
+        self.assertEqual(format_mapping({1: [3], 0: [0, 1]}, 3), [
+            "Old file line    New file line",
+            "1                1",
+            "2                4",
+            "3               -1",
+        ])
+        self.assertEqual(format_mapping({1: [3], 0: [0, 1]}, 3, verbose=True)[1],
+                         "1                1  (split: 1,2)")
+
+    def test_matches_the_course_example(self):
+        self.assertEqual(format_mapping({0: [0], 1: [2]}, 3), [
+            "Old file line    New file line",
+            "1                1",
+            "2                3",
+            "3               -1",
+        ])
+
+    def test_wide_numbers_stay_right_aligned(self):
+        rows = format_mapping({0: [99], 9: [0]}, 10)
+        self.assertEqual(rows[1], " 1              100")
+        self.assertEqual(rows[2], " 2               -1")
+        self.assertEqual(rows[10], "10                1")
 
     def test_keeps_a_better_single_match(self):
         # Old line 1 only gained a space (whitespace-identical match). A split
@@ -140,6 +166,84 @@ class SplitTests(unittest.TestCase):
                 checked += 1
                 self.assertEqual(got, expected)
         self.assertGreater(checked, 50)
+
+
+class CliTests(unittest.TestCase):
+    """lhdiff.main: the printed `old new` table and its error exits."""
+
+    def cli(self, *args):
+        """Run main(args) and return (stdout lines, exit code)."""
+        out = io.StringIO()
+        code = 0
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+            try:
+                main([*args, "--backend", "difflib"])
+            except SystemExit as exit_:
+                code = exit_.code if isinstance(exit_.code, int) else 1
+        return out.getvalue().splitlines(), code
+
+    def files(self, old_lines, new_lines):
+        """Write two temporary files and return their paths."""
+        workdir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, workdir)
+        paths = []
+        for name, lines in (("old.java", old_lines), ("new.java", new_lines)):
+            path = os.path.join(workdir, name)
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write("".join(line + "\n" for line in lines))
+            paths.append(path)
+        return paths
+
+    def test_normal_output(self):
+        old, new = self.files(["a();", "b();", "c();"], ["a();", "x();", "b();", "c();"])
+        self.assertEqual(self.cli(old, new), ([
+            "Old file line    New file line",
+            "1               1",
+            "2               3",
+            "3               4",
+        ], 0))
+
+    def test_deleted_line_prints_minus_one(self):
+        old, new = self.files(["a();", "gone(42, \"text\");", "c();"], ["a();", "c();"])
+        self.assertEqual(self.cli(old, new), ([
+            "Old file line    New file line",
+            "1                1",
+            "2               -1",
+            "3                2",
+        ], 0))
+
+    def test_split_prints_its_first_line(self):
+        self.assertEqual(self.cli(OLD, NEW), ([
+            "Old file line    New file line",
+            "1               1",
+            "2               4",
+            "3               5",
+        ], 0))
+
+    def test_verbose_lists_the_whole_split(self):
+        self.assertEqual(self.cli(OLD, NEW, "--verbose"), ([
+            "Old file line    New file line",
+            "1               1  (split: 1,2,3)",
+            "2               4",
+            "3               5",
+        ], 0))
+
+    def test_missing_file_exits_with_code_2(self):
+        lines, code = self.cli(os.path.join(DATA, "no_such_file.java"), NEW)
+        self.assertEqual((lines, code), ([], 2))
+
+    def test_directory_exits_with_code_2(self):
+        lines, code = self.cli(DATA, NEW)
+        self.assertEqual((lines, code), ([], 2))
+
+    def test_empty_new_file_makes_every_line_minus_one(self):
+        old, new = self.files(["a();", "b();", "c();"], [])
+        self.assertEqual(self.cli(old, new), ([
+            "Old file line    New file line",
+            "1               -1",
+            "2               -1",
+            "3               -1",
+        ], 0))
 
 
 if __name__ == "__main__":

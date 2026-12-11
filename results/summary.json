@@ -1,0 +1,313 @@
+{
+  "tool": {
+    "datasets": {
+      "provided": {
+        "total": 298,
+        "correct": 256,
+        "change": 9,
+        "spurious": 13,
+        "eliminate": 20,
+        "missing": 0,
+        "incorrect": 42,
+        "accuracy": 85.91
+      },
+      "new": {
+        "total": 1642,
+        "correct": 1619,
+        "change": 17,
+        "spurious": 6,
+        "eliminate": 0,
+        "missing": 0,
+        "incorrect": 23,
+        "accuracy": 98.6
+      }
+    },
+    "combined": {
+      "total": 1940,
+      "correct": 1875,
+      "change": 26,
+      "spurious": 19,
+      "eliminate": 20,
+      "missing": 0,
+      "incorrect": 65,
+      "accuracy": 96.65
+    },
+    "new_by_change_type": {
+      "datastruct": {
+        "total": 325,
+        "correct": 324,
+        "change": 0,
+        "spurious": 1,
+        "eliminate": 0,
+        "missing": 0,
+        "incorrect": 1,
+        "accuracy": 99.69
+      },
+      "rename": {
+        "total": 517,
+        "correct": 517,
+        "change": 0,
+        "spurious": 0,
+        "eliminate": 0,
+        "missing": 0,
+        "incorrect": 0,
+        "accuracy": 100.0
+      },
+      "reorder": {
+        "total": 212,
+        "correct": 196,
+        "change": 16,
+        "spurious": 0,
+        "eliminate": 0,
+        "missing": 0,
+        "incorrect": 16,
+        "accuracy": 92.45
+      },
+      "split": {
+        "total": 346,
+        "correct": 346,
+        "change": 0,
+        "spurious": 0,
+        "eliminate": 0,
+        "missing": 0,
+        "incorrect": 0,
+        "accuracy": 100.0
+      },
+      "wrap": {
+        "total": 242,
+        "correct": 236,
+        "change": 1,
+        "spurious": 5,
+        "eliminate": 0,
+        "missing": 0,
+        "incorrect": 6,
+        "accuracy": 97.52
+      }
+    }
+  },
+  "baseline": {
+    "datasets": {
+      "provided": {
+        "total": 298,
+        "correct": 81,
+        "change": 1,
+        "spurious": 0,
+        "eliminate": 216,
+        "missing": 0,
+        "incorrect": 217,
+        "accuracy": 27.18
+      },
+      "new": {
+        "total": 1642,
+        "correct": 1453,
+        "change": 9,
+        "spurious": 0,
+        "eliminate": 180,
+        "missing": 0,
+        "incorrect": 189,
+        "accuracy": 88.49
+      }
+    },
+    "combined": {
+      "total": 1940,
+      "correct": 1534,
+      "change": 10,
+      "spurious": 0,
+      "eliminate": 396,
+      "missing": 0,
+      "incorrect": 406,
+      "accuracy": 79.07
+    },
+    "new_by_change_type": {
+      "datastruct": {
+        "total": 325,
+        "correct": 280,
+        "change": 0,
+        "spurious": 0,
+        "eliminate": 45,
+        "missing": 0,
+        "incorrect": 45,
+        "accuracy": 86.15
+      },
+      "rename": {
+        "total": 517,
+        "correct": 454,
+        "change": 0,
+        "spurious": 0,
+        "eliminate": 63,
+        "missing": 0,
+        "incorrect": 63,
+        "accuracy": 87.81
+      },
+      "reorder": {
+        "total": 212,
+        "correct": 171,
+        "change": 8,
+        "spurious": 0,
+        "eliminate": 33,
+        "missing": 0,
+        "incorrect": 41,
+        "accuracy": 80.66
+      },
+      "split": {
+        "total": 346,
+        "correct": 327,
+        "change": 0,
+        "spurious": 0,
+        "eliminate": 19,
+        "missing": 0,
+        "incorrect": 19,
+        "accuracy": 94.51
+      },
+      "wrap": {
+        "total": 242,
+        "correct": 221,
+        "change": 1,
+        "spurious": 0,
+        "eliminate": 20,
+        "missing": 0,
+        "incorrect": 21,
+        "accuracy": 91.32
+      }
+    }
+  },
+  "settings": {
+    "threshold": 0.45,
+    "backend": "auto (difflib on this machine)",
+    "baseline": "difflib.SequenceMatcher(autojunk=False) on raw lines",
+    "python": "3.14.5",
+    "errors": 0
+  },
+  "worst_tool_files": [
+    {
+      "dataset": "provided",
+      "file": "DoubleCache",
+      "version": 2,
+      "total": 12,
+      "correct": 2,
+      "change": 0,
+      "spurious": 0,
+      "eliminate": 10,
+      "missing": 0,
+      "incorrect": 10,
+      "accuracy": 16.67
+    },
+    {
+      "dataset": "provided",
+      "file": "TabFolder",
+      "version": 2,
+      "total": 12,
+      "correct": 6,
+      "change": 2,
+      "spurious": 2,
+      "eliminate": 2,
+      "missing": 0,
+      "incorrect": 6,
+      "accuracy": 50.0
+    },
+    {
+      "dataset": "provided",
+      "file": "PluginSearchScope",
+      "version": 2,
+      "total": 8,
+      "correct": 5,
+      "change": 0,
+      "spurious": 0,
+      "eliminate": 3,
+      "missing": 0,
+      "incorrect": 3,
+      "accuracy": 62.5
+    },
+    {
+      "dataset": "provided",
+      "file": "DeltaProcessor",
+      "version": 2,
+      "total": 12,
+      "correct": 8,
+      "change": 0,
+      "spurious": 4,
+      "eliminate": 0,
+      "missing": 0,
+      "incorrect": 4,
+      "accuracy": 66.67
+    },
+    {
+      "dataset": "provided",
+      "file": "SaveManager",
+      "version": 2,
+      "total": 6,
+      "correct": 4,
+      "change": 1,
+      "spurious": 0,
+      "eliminate": 1,
+      "missing": 0,
+      "incorrect": 2,
+      "accuracy": 66.67
+    },
+    {
+      "dataset": "provided",
+      "file": "FontData",
+      "version": 2,
+      "total": 14,
+      "correct": 10,
+      "change": 2,
+      "spurious": 0,
+      "eliminate": 2,
+      "missing": 0,
+      "incorrect": 4,
+      "accuracy": 71.43
+    },
+    {
+      "dataset": "new",
+      "file": "reorder03",
+      "version": 2,
+      "total": 43,
+      "correct": 35,
+      "change": 8,
+      "spurious": 0,
+      "eliminate": 0,
+      "missing": 0,
+      "incorrect": 8,
+      "accuracy": 81.4
+    },
+    {
+      "dataset": "new",
+      "file": "reorder02",
+      "version": 2,
+      "total": 46,
+      "correct": 38,
+      "change": 8,
+      "spurious": 0,
+      "eliminate": 0,
+      "missing": 0,
+      "incorrect": 8,
+      "accuracy": 82.61
+    },
+    {
+      "dataset": "provided",
+      "file": "ASTResolving",
+      "version": 2,
+      "total": 18,
+      "correct": 15,
+      "change": 2,
+      "spurious": 0,
+      "eliminate": 1,
+      "missing": 0,
+      "incorrect": 3,
+      "accuracy": 83.33
+    },
+    {
+      "dataset": "provided",
+      "file": "asdf",
+      "version": 2,
+      "total": 6,
+      "correct": 5,
+      "change": 0,
+      "spurious": 1,
+      "eliminate": 0,
+      "missing": 0,
+      "incorrect": 1,
+      "accuracy": 83.33
+    }
+  ]
+}

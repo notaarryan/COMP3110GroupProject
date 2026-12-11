@@ -1,4 +1,6 @@
+import shutil
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -37,6 +39,27 @@ class ScorerTests(unittest.TestCase):
         self.assertFalse(any(key.endswith(":v1") for key in scores))
         self.assertEqual(runner.call_count, len(scores))
         self.assertTrue(all(score.total > 0 for score in scores.values()))
+
+
+    @patch("scorer.run")
+    def test_bad_files_are_reported_and_the_rest_still_scored(self, runner):
+        def fake_run(old, new, *rest):
+            if "GC" in old:
+                raise RuntimeError("boom")
+            return {}
+
+        runner.side_effect = fake_run
+        with tempfile.TemporaryDirectory() as folder:
+            provided = REPO_ROOT / "dataset" / "provided"
+            for stem in ("asdf", "GC"):
+                for path in provided.glob(f"{stem}[._]*"):
+                    shutil.copy(path, folder)
+            Path(folder, "broken.xml").write_text("<TEST NAME='x' FILE='x.java'>")
+            errors = []
+            scores = score_dataset(folder, errors=errors)
+        self.assertEqual(list(scores), ["asdf.xml:v2"])
+        self.assertEqual(sorted(e.split(":")[0] for e in errors), ["GC.xml", "broken.xml"])
+        self.assertIn("GC.xml:v2: RuntimeError: boom", errors)
 
 
 if __name__ == "__main__":

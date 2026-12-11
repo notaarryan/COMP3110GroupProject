@@ -1,0 +1,5 @@
+# Development tools only. LHDiff itself uses the Python standard library.
+# Versions are the ones the project was last checked with.
+pytest>=9.2
+mypy>=2.4
+pyflakes>=4.1

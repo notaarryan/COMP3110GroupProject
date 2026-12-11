@@ -13,8 +13,11 @@ final unless we agree to change them here first.
 - `resolve.py` (P4, Nand): re-scores candidates, picks the best match and
   resolves conflicts.
 - `split.py` (P5, Nifemi): line-split detection.
-- `lhdiff.py` (P5, Nifemi): the CLI. It runs every stage and prints
-  `old-new` pairs.
+- `lhdiff.py` (P5, Nifemi): the CLI. It runs every stage and prints a table
+  with one row per old line (see "Output format").
+- `dataset_loader.py` (P1, Ujwal): reads the XML ground truth.
+- `scorer.py` (Tobi): the scoring library (see "Evaluation").
+- `scripts/evaluate.py` (Aryan): the runner that produces the report numbers.
 
 Each stage takes the previous stage's mapping and returns a new one. Nobody
 mutates `old`, `new` or `result.mapping`.
@@ -32,6 +35,10 @@ mutates `old`, `new` or `result.mapping`.
   line itself.
 - The combined score is `0.6 * content + 0.4 * context`. Tobi owns this.
 - Candidate sets hold k = 15 lines. Aryan owns this.
+- Current defaults, pending tuning on the dataset: match threshold 0.45
+  (`lhdiff.DEFAULT_THRESHOLD`, a score must be strictly greater) and split
+  cutoff 0.85 (`split.SPLIT_THRESHOLD`). Each is defined once and imported
+  wherever it is needed.
 
 ## Stage 1 data
 
@@ -87,9 +94,20 @@ detect_splits(result, mapping) -> dict[int, list[int]]
 ```
 
 `resolve` and `detect_splits` return a new mapping and leave their inputs
-alone. The proposed threshold of 0.45 is not agreed, so P4 requires an explicit
-finite value in [0, 1] rather than supplying a production default. Everything
-else inside these modules is private and up to its owner.
+alone. `resolve` takes the threshold as a required argument (a finite value
+in [0, 1]); the pipeline passes `lhdiff.DEFAULT_THRESHOLD`, currently 0.45.
+Everything else inside these modules is private and up to its owner.
+
+### Tokenizers
+
+P2 and P3 tokenize differently, on purpose. P2's cosine context score uses
+`\w+` word tokens (underscores kept), and Levenshtein works on characters.
+P3 fingerprints content as character 3-grams and context as letter/digit runs
+(`[^\W_]+`, underscores split). The difference doesn't affect results: P3
+only shortlists the top 15 candidates, and P4 re-scores every one of them
+with P2's functions, so P2 alone decides which match is accepted. P3 uses
+3-grams because a single line has too few words for a useful word-based
+fingerprint, while 3-grams still overlap after an identifier is renamed.
 
 ## P4 behavior and P5 handoff
 
@@ -153,25 +171,41 @@ roughly 2% of unchanged pairs. It falls back to `difflib` when no GNU diff
 (`diff` or Homebrew's `gdiff`) is on PATH, which includes stock macOS since
 its `diff` is BSD diff. `DiffResult.backend` records which ran.
 
+## Output format
+
+`python3 lhdiff.py OLD NEW` prints the course's table: the header
+`Old file line    New file line`, then one row per old line, in order. Both
+numbers are 1-indexed and right-aligned in their columns, and the new line is
+-1 when the old line has no match in the new file (it was deleted or changed
+beyond recognition).
+
+A line split across several new lines prints its **first** new line, the
+same convention as the dataset XML (`NEW` is the first line, the others are
+`ALT`s). `--verbose` adds the full split after that row, e.g.
+`(split: 64,65)`. No new line ever appears in two rows.
+
+`lhdiff.run()` returns the 0-indexed mapping; only `lhdiff.format_mapping`
+converts it to the printed rows.
+
 ## Worked example (slides 24 to 28)
 
-The full pipeline runs from the CLI and prints 1-indexed `old-new` pairs.
-Deleted old lines are not printed. With difflib:
+With difflib:
 
 ```
 python lhdiff.py tests/data/slide24_old.java tests/data/slide24_new.java --backend difflib
 
-1-1
-2-3
-3-4
-4-5
-5-6
-6-7
-7-9
+Old file line    New file line
+1                1
+2                3
+3                4
+4                5
+5                6
+6                7
+7                9
+8               -1
 ```
 
-Old line 8 is missing (treated as deleted) because of the difflib brace choice
-explained below.
+Old line 8 has no match because of the difflib brace choice explained below.
 
 Stage 1 on its own, with GNU diff:
 
@@ -295,16 +329,42 @@ for test in load_dataset("dataset/provided"):
             deleted = not acceptable  # empty set: the line was deleted
 ```
 
+## Evaluation
+
+`scorer.py` is the scoring library and `scripts/evaluate.py` is the runner
+that produces the numbers in the report. Both read the ground truth through
+`dataset_loader.py`.
+
+```python
+# scorer.py
+@dataclass(frozen=True)
+class Score:                      # correct, change, spurious, eliminate
+    total: int                    # property: all four added up
+    percent_correct: float        # property: 0.0 when total is 0
+score_mapping(expected, predicted) -> Score
+    # expected: EvalPair.expected (0-indexed old -> acceptable new lines,
+    # empty set = deleted); predicted: lhdiff.run()'s mapping
+score_dataset(root, threshold=0.45, backend="auto", errors=None) -> dict[str, Score]
+    # "<xml path>:v<N>" -> Score for every version >= 2 under root. A file
+    # that fails to load or run is skipped and described in `errors`.
+```
+
+`python3 scorer.py DATASET...` prints one CSV row per test version and a
+TOTAL row, and exits with status 1 if a file was skipped.
+
+`scripts/evaluate.py` imports `score_mapping` and adds the plain-diff
+baseline, crash handling per file (a crashed version's lines count as
+incorrect, "missing"), summary tables per dataset and per change type, and
+`results/evaluation.csv` and `results/summary.json`. A line counts as correct
+if any predicted new line equals `NEW` or an `ALT`, or if both prediction and
+ground truth are -1. VERSION 1 is never scored.
+
 ## Open questions for the group
 
-1. What is the threshold? The deck only says "a predefined threshold". Nand
-   owns tuning it in Phase 2, but P4 needs a starting value in Phase 1. I
-   propose 0.45 and revisiting it with real data. P4 currently requires the
-   caller to choose explicitly.
-2. Who writes mapping entries? P4 writes matches and P5 writes splits, so
+1. Who writes mapping entries? P4 writes matches and P5 writes splits, so
    both touch the same mapping. The current signatures assume P4 and P5 each
    return a new dict instead of mutating, so a bug in one stage can't
    silently corrupt the other. Confirm this.
-3. Is normalization too aggressive? Collapsing whitespace keeps `a+b` and
+2. Is normalization too aggressive? Collapsing whitespace keeps `a+b` and
    `a + b` different but makes `a  +  b` and `a + b` identical. That's fine
    for tracking, but it's worth a sentence in the report.

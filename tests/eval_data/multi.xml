@@ -1,0 +1,19 @@
+<TEST NAME="multi" FILE="multi.java">
+ <VERSION NUMBER="1" CHECKED="TRUE">
+    <LOCATION ORIG="1" NEW="1" />
+    <LOCATION ORIG="2" NEW="2" />
+    <LOCATION ORIG="4" NEW="4" />
+ </VERSION>
+ <VERSION NUMBER="2" CHECKED="TRUE">
+    <LOCATION ORIG="1" NEW="1" />
+    <LOCATION ORIG="2" NEW="-1" />
+    <LOCATION ORIG="4" NEW="3" />
+ </VERSION>
+ <VERSION NUMBER="3" CHECKED="TRUE">
+    <LOCATION ORIG="1" NEW="2" />
+    <LOCATION ORIG="2" NEW="3" >
+      <ALT NEW="4"/>
+    </LOCATION>
+    <LOCATION ORIG="4" NEW="1" />
+ </VERSION>
+</TEST>

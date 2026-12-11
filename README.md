@@ -1,0 +1,184 @@
+# LHDiff: tracking source code lines across file versions
+
+A Python implementation of LHDiff for COMP 3110. Given an old and a new
+version of a file, it reports where each old line ended up in the new file,
+or `-1` if it has no match. It handles unchanged, added, deleted, modified
+and moved lines, and lines split across several new lines. Like the
+original LHDiff, it is a hybrid approach: `diff` maps the unchanged lines,
+then every remaining old line is matched to the most similar remaining new
+line using both its own text and its surrounding context.
+
+## Pipeline
+
+1. `preprocess.py`: reads both files, normalizes lines (lowercase,
+   whitespace collapsed) and runs diff to map the unchanged ones. What is
+   left forms the left (old) and right (new) lists.
+2. `similarity.py`: scores a candidate pair as 0.6 × content similarity
+   (normalized Levenshtein) + 0.4 × context similarity (cosine over the 4
+   lines above and below).
+3. `simhash.py`: SimHash fingerprints and Hamming distance pick the 15 most
+   likely new lines for each unmatched old line.
+4. `resolve.py`: re-scores those candidates with the real similarity and
+   accepts the best pairs above the 0.45 threshold, so no new line is used
+   twice.
+5. `split.py`: finds old lines split across 2 or more consecutive new lines
+   (content similarity of at least 0.85 against the joined lines).
+   `lhdiff.py` runs all five stages and prints the result.
+
+`INTERFACE.md` describes every stage's inputs and outputs, and `STATUS.md`
+tracks progress and known limitations.
+
+## Requirements
+
+- Python 3.9 or newer (tested on 3.12, 3.13 and 3.14).
+- No runtime dependencies: only the standard library.
+- Optional: GNU diff. The paper specifies Unix diff, so LHDiff uses GNU
+  `diff` (or Homebrew's `gdiff`) when it finds one and Python's `difflib`
+  otherwise. Stock macOS ships BSD diff, so it uses `difflib`.
+
+For development (tests and type checks):
+
+```
+python3 -m venv .venv
+.venv/bin/pip install -r requirements-dev.txt
+```
+
+## Usage
+
+```
+python3 lhdiff.py OLD_FILE NEW_FILE [--verbose] [--threshold 0.45] [--backend auto|gnu|difflib]
+```
+
+Example, using the slides' example files:
+
+```
+$ python3 lhdiff.py tests/data/slide24_old.java tests/data/slide24_new.java --backend difflib
+Old file line    New file line
+1                1
+2                3
+3                4
+4                5
+5                6
+6                7
+7                9
+8               -1
+```
+
+`--verbose` also shows every new line of a split. Here old line 1 was split
+into new lines 1 to 3:
+
+```
+$ python3 lhdiff.py tests/data/split_old.java tests/data/split_new.java --backend difflib --verbose
+Old file line    New file line
+1               1  (split: 1,2,3)
+2               4
+3               5
+```
+
+`--backend difflib` makes results identical on every machine. A missing or
+unreadable file prints an error and exits with status 2.
+
+## Output format
+
+The output is a table, as in the course's example: a header row
+`Old file line    New file line`, then one row per old line, in order.
+
+- Both numbers are 1-indexed and right-aligned in their columns, so `-1`
+  lines up under the other numbers.
+- `new` is `-1` when the old line has no match in the new file: it was
+  deleted or changed beyond recognition.
+- A line split across several new lines prints its **first** new line, the
+  same rule as the dataset's XML. `--verbose` lists all of them after the
+  row, e.g. `(split: 64,65)`.
+- No new line appears in two rows.
+
+## Dataset
+
+`dataset/provided/` is the instructor's dataset (23 tests). `dataset/new/` is
+ours: 25 pairs, 5 each of five change types (`datastruct`, `rename`,
+`reorder`, `split`, `wrap`), with 1,642 hand-made ground-truth mappings. Both
+use the same flat layout:
+
+- `Name_1.java` is the original, `Name_2.java` (up to `Name_N.java`) the
+  later versions, and `Name.xml` the ground truth.
+- Our pairs also have `Name_NOTES.md`, which describes every edit.
+
+```xml
+<TEST NAME="split01" FILE="split01.java">
+ <VERSION NUMBER="1" CHECKED="TRUE">
+    <LOCATION ORIG="1" NEW="1" />
+ </VERSION>
+ <VERSION NUMBER="2" CHECKED="TRUE">
+    <LOCATION ORIG="1" NEW="1" />
+    <LOCATION ORIG="5" NEW="-1" />
+    <LOCATION ORIG="20" NEW="21" >
+      <ALT NEW="22"/>
+      <ALT NEW="23"/>
+    </LOCATION>
+ </VERSION>
+</TEST>
+```
+
+- `ORIG` is a line of `Name_1.java`. In `VERSION N`, `NEW` is its line in
+  `Name_N.java`, or `-1` if it was deleted.
+- `<ALT>` lists other acceptable answers: a split line has its first new
+  line as `NEW` and the rest as `ALT`s.
+- `VERSION 1` compares the file with itself and is **not scored**.
+- Only the listed `ORIG` lines are scored.
+
+The answer keys are made by hand, never with LHDiff itself. To check them:
+
+```
+python3 scripts/validate_dataset.py              # dataset/new
+python3 scripts/validate_dataset.py --provided   # also dataset/provided
+```
+
+The second command reports `FontData` and `SaveManager` as failing. That is
+expected: their `VERSION 1` blocks contain typos in the instructor's files,
+and `VERSION 1` is not scored.
+
+## Evaluation
+
+```
+python3 scripts/evaluate.py [--dataset provided|new|all] [--method tool|baseline|all] [--verbose]
+```
+
+- The script runs LHDiff and a baseline on every scored version and prints
+  the summary tables.
+- The baseline is plain diff: `difflib` on the raw lines, which can only
+  match identical lines.
+- It writes `results/evaluation.csv` (one row per file, version and method)
+  and `results/summary.json` (the tables).
+- `--verbose` prints every wrong prediction with the old and new text.
+- `scorer.py` is the underlying scoring library; `python3 scorer.py
+  dataset/provided dataset/new` prints per-file CSV scores.
+
+A line counts as correct if LHDiff's answer equals `NEW` or any `ALT`, or if
+both say `-1`. Current results with the default settings:
+
+| Dataset | Lines | LHDiff | Plain diff |
+|---|---|---|---|
+| Provided | 298 | 85.91% | 27.18% |
+| New | 1,642 | 98.60% | 88.49% |
+| Combined | 1,940 | 96.65% | 79.07% |
+
+## Tests
+
+```
+python3 -m unittest discover -s tests
+```
+
+Or, with the development tools installed, `.venv/bin/python -m pytest`. Two
+tests are skipped unless GNU diff is installed, and one is an expected
+failure that documents a known SimHash limitation.
+
+## Credits
+
+- Based on LHDiff: M. Asaduzzaman, C. K. Roy, K. A. Schneider and
+  M. Di Penta, "LHDiff: A Language-Independent Hybrid Approach for Tracking
+  Source Code Lines", ICSM 2013.
+- `dataset/provided/` is the instructor's dataset, from S. P. Reiss's test
+  suite (see `dataset/provided/NOTES.txt`).
+- Libraries: only the Python standard library (`difflib`, `hashlib`,
+  `xml.etree`, `argparse`, among others), plus GNU diff when available.
+  Development uses pytest, mypy and pyflakes.

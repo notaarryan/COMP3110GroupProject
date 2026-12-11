@@ -49,6 +49,7 @@ class Version:
 
 @dataclass
 class TestCase:
+    __test__ = False  # not a test, despite the name: stops pytest collecting it
     name: str  # TEST NAME attribute
     file: str  # TEST FILE attribute
     stem: str  # xml filename without .xml, e.g. "RefreshLocal"

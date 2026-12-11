@@ -168,6 +168,17 @@ class EncodingTests(unittest.TestCase):
                 handle.write(b"\xef\xbb\xbfint x;\r\nint y;\r\n")
             self.assertEqual(read_lines(path), ["int x;", "int y;"])
 
+    def test_invalid_utf8_is_replaced_not_fatal(self):
+        # Latin-1 "é" (0xE9) and a stray 0xFF are not valid UTF-8. They must
+        # become U+FFFD without raising or shifting the line count.
+        with tempfile.TemporaryDirectory() as workdir:
+            path = os.path.join(workdir, "latin1.java")
+            with open(path, "wb") as handle:
+                handle.write(b'String s = "caf\xe9";\nint \xff n;\nint m;\n')
+            self.assertEqual(read_lines(path),
+                             ['String s = "caf�";', "int � n;", "int m;"])
+            self.assertEqual(len(preprocess_file(path)), 3)
+
 
 class EdgeCaseTests(unittest.TestCase):
     def test_empty_against_empty(self):
