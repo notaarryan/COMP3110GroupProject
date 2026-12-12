@@ -9,7 +9,7 @@ from resolve import resolve
 from simhash import candidate_sets
 from split import detect_splits
 
-#: Proposed in INTERFACE.md, not yet agreed by the group.
+#: Retained by Phase 2 instructor-only tuning; see INTERFACE.md.
 DEFAULT_THRESHOLD = 0.45
 
 

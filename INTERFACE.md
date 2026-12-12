@@ -30,8 +30,8 @@ mutates `old`, `new` or `result.mapping`.
   in no mapping value was added.
 - A line's context is the 4 lines above it and the 4 below, not counting the
   line itself.
-- The combined score is `0.6 * content + 0.4 * context`. Tobi owns this.
-- Candidate sets hold k = 15 lines. Aryan owns this.
+- The combined score is `0.7 * content + 0.3 * context`. Tobi owns this.
+- Candidate sets hold k = 5 lines. Aryan owns this.
 
 ## Stage 1 data
 
@@ -70,13 +70,13 @@ preprocess(old_path, new_path, backend="auto") -> DiffResult   # entry point
 content_similarity(a: str, b: str) -> float       # normalized Levenshtein, 0..1
 context_similarity(a: str, b: str) -> float       # cosine over tokens, 0..1
 combined_similarity(content_a, content_b, context_a, context_b) -> float
-                                                  # 0.6 * content + 0.4 * context
+                                                  # 0.7 * content + 0.3 * context
 
 # simhash.py
-candidate_sets(result, k=15) -> dict[int, list[int]]
+candidate_sets(result, k=5) -> dict[int, list[int]]
     # left index -> up to k right indices, best first, ranked by
-    # 0.6 * content + 0.4 * context SimHash similarity (1 - hamming / 64)
-generate_candidates(left, right, norm_old, norm_new, k=15) -> dict[int, list[int]]
+    # 0.7 * content + 0.3 * context SimHash similarity (1 - hamming / 64)
+generate_candidates(left, right, norm_old, norm_new, k=5) -> dict[int, list[int]]
     # same thing from plain lists; candidate_sets calls this
 
 # resolve.py
@@ -87,9 +87,9 @@ detect_splits(result, mapping) -> dict[int, list[int]]
 ```
 
 `resolve` and `detect_splits` return a new mapping and leave their inputs
-alone. The proposed threshold of 0.45 is not agreed, so P4 requires an explicit
-finite value in [0, 1] rather than supplying a production default. Everything
-else inside these modules is private and up to its owner.
+alone. P4 requires an explicit finite threshold in [0, 1]; the CLI supplies
+the tuned default of 0.45. Everything else inside these modules is private
+and up to its owner.
 
 ## P4 behavior and P5 handoff
 
@@ -295,12 +295,73 @@ for test in load_dataset("dataset/provided"):
             deleted = not acceptable  # empty set: the line was deleted
 ```
 
+## Phase 2 parameter tuning (Nand, P4)
+
+On 2026-12-11, `scripts/tune.py` tested 47 distinct configurations using only
+`dataset/provided` (28 version pairs, 298 annotated old lines). The search
+used baseline one-at-a-time sweeps, the joint axis winners, then one
+coordinate pass; it was not an exhaustive joint grid. VERSION 1 was excluded;
+all later versions were included. P1's loader and P2's scorer were reused
+unchanged, including NEW/ALT alternatives and the Reiss error categories.
+
+The predefined decision rule required at least 1.0 percentage point improvement
+over baseline on the instructor data for the overall configuration. Ties
+favored fewer changes from defaults, smaller scaled distance from defaults,
+then field order. The decision was written to `results/tuning_selection.json`
+before evaluating the group dataset; group labels did not select parameters.
+
+| Setting | Before | Selected | Tested values |
+|---|---|---|---|
+| Match threshold (`lhdiff.DEFAULT_THRESHOLD`) | 0.45 | 0.45 | 0.30 to 0.70, step 0.05 |
+| Split cutoff (`split.SPLIT_THRESHOLD`) | 0.85 | 0.85 | 0.70 to 1.00, step 0.05 |
+| Candidates (`simhash.DEFAULT_K`) | 15 | 5 | 5, 10, 15, 20, 30 |
+| Content/context weights (P2 and P3) | 0.60/0.40 | 0.70/0.30 | content 0.40 to 0.90, step 0.10; context = 1 - content |
+
+All measurements used `difflib` because GNU diff was unavailable. Accuracy is
+micro-averaged over labeled old lines, not averaged per file. Any predicted
+target matching NEW or ALT counts as correct under the existing scorer; this
+metric does not require recovering every fragment of a split.
+
+| Dataset | Total | Correct before | Correct after | Incorrect before | Incorrect after | Accuracy before | Accuracy after |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Instructor (selection) | 298 | 256 | 260 | 42 | 38 | 85.9060% | 87.2483% |
+| Group (held out) | 1,642 | 1,619 | 1,619 | 23 | 23 | 98.5993% | 98.5993% |
+| Combined (reporting only) | 1,940 | 1,875 | 1,879 | 65 | 61 | 96.6495% | 96.8557% |
+
+The selected configuration improves instructor accuracy by 1.3423 percentage
+points and leaves group accuracy unchanged. This is four additional correct
+instructor labels; the small selection set limits how broadly to generalize
+the gain. The group error mix changes despite its unchanged accuracy (see
+`results/before_after.csv`).
+
+Sensitivity with all other settings held at the original defaults:
+
+- Match threshold: accuracy ranged from 75.1678% to 86.5772%; 0.50 was best
+  alone, but its 0.6711-point gain did not clear the adoption rule.
+- Split cutoff: accuracy stayed at 85.9060% throughout 0.70-1.00 under this
+  scoring rule; retain 0.85. This does not imply split predictions are identical.
+- Candidate count: accuracy ranged from 85.9060% to 86.5772%; k=10 was best
+  alone. With 0.70/0.30 weights, k=5 gave the best joint score, 87.2483%.
+- Content/context weighting: accuracy ranged from 83.2215% to 86.9128%;
+  0.70/0.30 was best alone and remained best in the final k=5 sweep.
+
+Reproduce the fixed search with `python3 scripts/tune.py`. Re-evaluate the
+selected production defaults with:
+
+```
+python3 scripts/evaluate.py dataset/provided dataset/new --backend difflib --output results/final.csv
+```
+
+`results/tuning_trials.csv` records every sweep entry and its accuracy;
+`baseline.csv` and `final.csv` contain per-pair counts and dataset totals;
+`before_after.csv` supplies the report table. See `results/README.md` for
+the evaluation contract, provenance, validation and P5 handoff. No ground
+truth or dataset source files were changed.
+
 ## Open questions for the group
 
-1. What is the threshold? The deck only says "a predefined threshold". Nand
-   owns tuning it in Phase 2, but P4 needs a starting value in Phase 1. I
-   propose 0.45 and revisiting it with real data. P4 currently requires the
-   caller to choose explicitly.
+1. Parameter tuning is complete for the difflib backend above. GNU diff still
+   needs a separate evaluation before assuming the same accuracy.
 2. Who writes mapping entries? P4 writes matches and P5 writes splits, so
    both touch the same mapping. The current signatures assume P4 and P5 each
    return a new dict instead of mutating, so a bug in one stage can't

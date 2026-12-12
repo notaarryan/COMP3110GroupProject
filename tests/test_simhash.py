@@ -198,9 +198,9 @@ class EmptyLineTests(unittest.TestCase):
         norm_old = ["a = 1;", "", "b = 2;"]
         norm_new = ["", "x = 9;"]
         scores = dict(scored_candidates([1], [0, 1], norm_old, norm_new)[1])
-        # Content contributes nothing, so only the 0.4 context share is left.
-        self.assertLessEqual(scores[0], 0.4)
-        self.assertLessEqual(scores[1], 0.4)
+        # Content contributes nothing, so only the tuned 0.3 context share is left.
+        self.assertLessEqual(scores[0], 0.3)
+        self.assertLessEqual(scores[1], 0.3)
 
 
 class CandidateTests(unittest.TestCase):
@@ -306,11 +306,11 @@ class CandidateTests(unittest.TestCase):
         self.assertEqual(generate_candidates([0], [3, 1, 2], norm_old, norm_new), {0: [1, 2, 3]})
 
     def test_weights_are_applied(self):
-        # Same content, no context tokens on either side -> exactly the 0.6 share.
+        # Same content, no context tokens on either side -> exactly the 0.7 share.
         one = LineFingerprint(content=simhash(["abc"]), context=None)
-        self.assertAlmostEqual(combined_hash_similarity(one, one), 0.6)
+        self.assertAlmostEqual(combined_hash_similarity(one, one), 0.7)
         ctx = LineFingerprint(content=None, context=simhash(["abc"]))
-        self.assertAlmostEqual(combined_hash_similarity(ctx, ctx), 0.4)
+        self.assertAlmostEqual(combined_hash_similarity(ctx, ctx), 0.3)
 
     def test_tokenizers_are_swappable(self):
         result = preprocess(data("slide24_old.java"), data("slide24_new.java"), backend="difflib")

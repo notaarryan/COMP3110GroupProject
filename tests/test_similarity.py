@@ -55,7 +55,8 @@ class ContextSimilarityTests(unittest.TestCase):
 
 class CombinedSimilarityTests(unittest.TestCase):
     def test_applies_agreed_weights(self):
-        self.assertAlmostEqual(combined_similarity("abc", "axc", "foo", "foo"), 0.8)
+        # Tuned weights: 0.7 * (2/3) content + 0.3 * 1 context.
+        self.assertAlmostEqual(combined_similarity("abc", "axc", "foo", "foo"), 23 / 30)
 
     def test_identical_inputs_score_one(self):
         self.assertEqual(combined_similarity("line", "line", "nearby", "nearby"), 1.0)
