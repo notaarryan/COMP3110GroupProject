@@ -1,0 +1,83 @@
+{
+  "baseline": {
+    "threshold": 0.45,
+    "split_cutoff": 0.85,
+    "k": 15,
+    "content_weight": 0.6
+  },
+  "best_candidate": {
+    "threshold": 0.45,
+    "split_cutoff": 0.85,
+    "k": 5,
+    "content_weight": 0.7
+  },
+  "selected": {
+    "threshold": 0.45,
+    "split_cutoff": 0.85,
+    "k": 5,
+    "content_weight": 0.7
+  },
+  "candidate_gain_percentage_points": 1.3422818791946298,
+  "minimum_gain_percentage_points": 1.0,
+  "backend": "difflib",
+  "selection_dataset": "dataset/provided",
+  "held_out_dataset": "dataset/new",
+  "grids": {
+    "threshold": [
+      0.3,
+      0.35,
+      0.4,
+      0.45,
+      0.5,
+      0.55,
+      0.6,
+      0.65,
+      0.7
+    ],
+    "split_cutoff": [
+      0.7,
+      0.75,
+      0.8,
+      0.85,
+      0.9,
+      0.95,
+      1.0
+    ],
+    "k": [
+      5,
+      10,
+      15,
+      20,
+      30
+    ],
+    "content_weight": [
+      0.4,
+      0.5,
+      0.6,
+      0.7,
+      0.8,
+      0.9
+    ]
+  },
+  "unique_configurations": 47,
+  "search": "baseline OFAT sweeps; joint axis winners; one coordinate pass",
+  "tie_policy": "fewest changes from defaults; smallest scaled distance; field order",
+  "metric": "micro accuracy on XML-labeled old lines; any predicted NEW/ALT overlap counts",
+  "scored_versions": "all versions >= 2; VERSION 1 excluded",
+  "code_revision": "520e2da4c6f31cd9a6899c6432f4845ce543948b",
+  "scorer_source": "origin/p2-scorer commit 2042ba4 (copied unchanged)",
+  "selection_data_sha256": "1ff09b762da22ee41c52542cb04280a9f70bdde2891180d80017ffc457058a3b",
+  "source_sha256": {
+    "scorer.py": "0c16a0ed414ea85c8c60529add2a36a8fbf3821b52d1d68ff5ce6abe1e003170",
+    "dataset_loader.py": "3d8867914ae9c537baef34c172694074c0dcebe0eb5ffba70ba9b7fda0fda272",
+    "lhdiff.py": "95325f03dc9a347aa7db210099d49cd2d13e99cb36266bb3bf051a00aca8ceb0",
+    "resolve.py": "5d09f3679dbb804bee399bd8cd30de28712f905ae9b3761690b4ba7337e910e1",
+    "split.py": "26f34b0a579be7726334501a84202e4f540eecb3c8ff98780224a94f37137981",
+    "simhash.py": "98d8eb00f4eafda88647486bcef6311f9091da0adb7e2828f0b9e4e06175e882",
+    "similarity.py": "4203c97ba14d88b11a71ce775d7c5de0e9ce6eab3795f246dd1384303cd377dd",
+    "scripts/evaluate.py": "c07638724d98c25bb4df6ff53c7c68981ac3a07112d4dbc80e478548e5d6344d",
+    "scripts/tune.py": "c768e7ed562e4e96f9e5d634c237cb9e639872ccdbeabc6ff0d18920281faba7"
+  },
+  "group_labels_used_for_selection": false,
+  "held_out_data_sha256": "e32c2bb59f12c9c76071a41d1c91be978e13ed5f435f0e5b76b21e12141cd267"
+}

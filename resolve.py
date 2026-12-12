@@ -25,7 +25,7 @@ def resolve(
     Only indices in the unmatched lists and absent from the existing mapping
     are eligible. Duplicate pairs are scored once.
 
-    All eligible pairs are re-scored with P2's 0.6 content / 0.4 context score
+    All eligible pairs are re-scored with P2's 0.7 content / 0.3 context score
     and P1's normalized context. Blank lines use P2's existing semantics too;
     no additional blank-line scoring rule is introduced here.
 
@@ -33,8 +33,9 @@ def resolve(
     old index then new index. A losing old line can take an available fallback.
     This is deterministic, not a maximum-weight or maximum-cardinality solver.
 
-    The threshold must be finite and in [0, 1]. It is required because no
-    production value has been agreed. Equality is rejected (score > threshold).
+    The threshold must be finite and in [0, 1]. Stage callers choose it
+    explicitly; the CLI supplies its tuned default.
+    Equality is rejected (score > threshold).
     Existing mapping lists are copied, so the returned mapping can be passed to
     P5 without sharing mutable lists with ``result.mapping``. Unmatched lists
     are not updated; P5 must exclude endpoints in the returned mapping.

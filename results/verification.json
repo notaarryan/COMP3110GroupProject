@@ -1,0 +1,16 @@
+{
+  "command": "python3 scorer.py dataset/provided dataset/new --backend difflib",
+  "rows_checked": 55,
+  "result": "All 53 pair/version rows and both dataset totals match final.csv exactly in total/correct/change/spurious/eliminate.",
+  "uses_tuning_cache": false,
+  "python_version": "3.15.2 (main, Oct 25 2026, 16:57:51) [Clang 21.0.0 (clang-2100.3.34.2)]",
+  "production_source_sha256": {
+    "lhdiff.py": "4fac1dde8b6deea07c312029a0a7bbd0175fa876f2f2f36401f07269bc9e61c9",
+    "resolve.py": "ea567ba8a78c7b8597035e6017341d716ad98494e6f91eb54f6b74a71e4af108",
+    "split.py": "005c4911b12b7cc3d8d879f42846bf76575e7636781c8c2532e119604fbfd9c0",
+    "simhash.py": "20f537e62b6cc8984e58b26ef3ebe09384c84384cae82beaf06c6e480a1305d5",
+    "similarity.py": "0817bdaa7f57824294d8087269031bb49f6122575e065cad57fc4b3fa2a7d2ea",
+    "scorer.py": "0c16a0ed414ea85c8c60529add2a36a8fbf3821b52d1d68ff5ce6abe1e003170",
+    "dataset_loader.py": "3d8867914ae9c537baef34c172694074c0dcebe0eb5ffba70ba9b7fda0fda272"
+  }
+}
