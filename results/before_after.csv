@@ -1,0 +1,7 @@
+phase,dataset,file,total,correct,incorrect,change,spurious,eliminate,accuracy,backend,threshold,split_cutoff,k,content_weight
+before,dataset/provided,TOTAL,298,256,42,9,13,20,85.90604026845638,difflib,0.45,0.85,15,0.6
+before,dataset/new,TOTAL,1642,1619,23,17,6,0,98.59926918392205,difflib,0.45,0.85,15,0.6
+before,combined,TOTAL,1940,1875,65,26,19,20,96.64948453608247,difflib,0.45,0.85,15,0.6
+after,dataset/provided,TOTAL,298,260,38,8,10,20,87.24832214765101,difflib,0.45,0.85,5,0.7
+after,dataset/new,TOTAL,1642,1619,23,16,6,1,98.59926918392205,difflib,0.45,0.85,5,0.7
+after,combined,TOTAL,1940,1879,61,24,16,21,96.85567010309278,difflib,0.45,0.85,5,0.7

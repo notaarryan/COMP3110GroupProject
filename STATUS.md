@@ -1,6 +1,6 @@
 # Project status
 
-Last updated: 2026-12-07. Signatures and conventions are in `INTERFACE.md`.
+Last updated: 2026-12-11. Signatures and conventions are in `INTERFACE.md`.
 
 ## Stages
 
@@ -19,7 +19,7 @@ Last updated: 2026-12-07. Signatures and conventions are in `INTERFACE.md`.
 python -m unittest discover -s tests
 ```
 
-103 tests run: 2 skipped, 1 expected failure, the rest pass. The skipped tests
+140 tests run: 2 skipped, 1 expected failure, the rest pass. The skipped tests
 need GNU diff.
 
 ## Dataset
@@ -48,6 +48,13 @@ These cover stub-scored conflict policy and real P1-P4 integration, including
 the slide 24 fixture with difflib. No third-party dependencies were added.
 
 ## Recent changes to review
+
+- P4 tuning: `scripts/evaluate.py` and `scripts/tune.py` reuse the existing
+  loader/scorer. Selected k=5 and content/context weights 0.70/0.30; retained
+  match threshold 0.45 and split cutoff 0.85. Instructor-only search improved
+  accuracy from 256/298 to 260/298; held-out group accuracy stayed 1619/1642.
+  Trial data, final counts and the before/after report table are in `results/`.
+  All runs used difflib; see `INTERFACE.md` for the selection rule and sensitivity.
 
 - `dataset/new/`: converted from per-pair folders with `mapping.txt` to the
   instructor's flat XML format (`split_01/old.java` became `split01_1.java`,
@@ -81,13 +88,13 @@ the slide 24 fixture with difflib. No third-party dependencies were added.
 
 ## To do
 
-- [ ] Write the evaluation scorer: read each `<name>.xml`, score VERSION 2
-      only, and count a prediction as correct if it equals `NEW` or any `ALT`
+- [x] Evaluation scorer: P2's `scorer.py` scores all non-identity versions and
+      counts predictions matching NEW or ALT as correct.
 - [ ] Ujwal and Tobi review the P1 and P2 changes
 - [ ] Run the tests on a machine with GNU diff
-- [ ] Agree on the threshold; P4 requires an explicit caller value.
-      Blank lines currently retain P2's scoring (`content_similarity("", "")`
-      is 1.0); changing that policy requires a group decision.
+- [x] P4 parameter tuning on the instructor dataset and held-out group check.
+- [ ] Review blank-line semantics (`content_similarity("", "")` is 1.0);
+      tuning did not change this policy.
 - [x] P5: line splits and CLI
 - [x] End-to-end run on the slide examples and `dataset/new` (all 5 split
       pairs fully correct with difflib; slide 24 has the brace issue above)

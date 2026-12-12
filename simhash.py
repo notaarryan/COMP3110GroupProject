@@ -13,7 +13,7 @@ Each line gets two 64-bit SimHash fingerprints:
 - context: word tokens of `get_context(...)`, the 4 lines above and below.
 
 Fingerprint similarity is `1 - hamming / bits`, combined with the agreed
-weights `0.6 * content + 0.4 * context`.
+weights `0.7 * content + 0.3 * context`.
 """
 
 from __future__ import annotations
@@ -33,8 +33,8 @@ if TYPE_CHECKING:
 
 #: Fingerprint width in bits.
 BITS = 64
-#: Candidate set size (INTERFACE.md: "Candidate sets hold k = 15 lines").
-DEFAULT_K = 15
+#: Candidate set size (INTERFACE.md: "Candidate sets hold k = 5 lines").
+DEFAULT_K = 5
 
 #: A tokenizer turns one string into a list of tokens. Swap these to compare
 #: tokenization strategies for the report.
@@ -235,7 +235,7 @@ def line_fingerprints(
 
 
 def combined_hash_similarity(a: LineFingerprint, b: LineFingerprint, bits: int = BITS) -> float:
-    """`0.6 * content + 0.4 * context` on fingerprint similarity."""
+    """`0.7 * content + 0.3 * context` on fingerprint similarity."""
     return (CONTENT_WEIGHT * hash_similarity(a.content, b.content, bits)
             + CONTEXT_WEIGHT * hash_similarity(a.context, b.context, bits))
 
