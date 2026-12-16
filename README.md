@@ -13,10 +13,10 @@ line using both its own text and its surrounding context.
 1. `preprocess.py`: reads both files, normalizes lines (lowercase,
    whitespace collapsed) and runs diff to map the unchanged ones. What is
    left forms the left (old) and right (new) lists.
-2. `similarity.py`: scores a candidate pair as 0.6 × content similarity
-   (normalized Levenshtein) + 0.4 × context similarity (cosine over the 4
+2. `similarity.py`: scores a candidate pair as 0.7 × content similarity
+   (normalized Levenshtein) + 0.3 × context similarity (cosine over the 4
    lines above and below).
-3. `simhash.py`: SimHash fingerprints and Hamming distance pick the 15 most
+3. `simhash.py`: SimHash fingerprints and Hamming distance pick the 5 most
    likely new lines for each unmatched old line.
 4. `resolve.py`: re-scores those candidates with the real similarity and
    accepts the best pairs above the 0.45 threshold, so no new line is used
@@ -156,11 +156,39 @@ python3 scripts/evaluate.py [--dataset provided|new|all] [--method tool|baseline
 A line counts as correct if LHDiff's answer equals `NEW` or any `ALT`, or if
 both say `-1`. Current results with the default settings:
 
-| Dataset | Lines | LHDiff | Plain diff |
-|---|---|---|---|
-| Provided | 298 | 85.91% | 27.18% |
-| New | 1,642 | 98.60% | 88.49% |
-| Combined | 1,940 | 96.65% | 79.07% |
+| Dataset | Lines | LHDiff correct | LHDiff | Plain diff correct | Plain diff |
+|---|---|---|---|---|---|
+| Provided | 298 | 260 | 87.25% | 81 | 27.18% |
+| New | 1,642 | 1,619 | 98.60% | 1,453 | 88.49% |
+| Combined | 1,940 | 1,879 | 96.86% | 1,534 | 79.07% |
+
+### Parameter tuning
+
+The defaults (k = 5 candidates, weights 0.7 content / 0.3 context, match
+threshold 0.45, split cutoff 0.85) were chosen by `scripts/tune.py`, which
+searched 47 configurations on `dataset/provided` only. Before tuning, the
+defaults were k = 15 and weights 0.6/0.4.
+
+- The gain on the instructor dataset, 256/298 (85.91%) to 260/298 (87.25%),
+  was measured on the same data used to pick the settings. It is therefore
+  slightly optimistic.
+- Our dataset was held out and stayed at 1,619/1,642 (98.60%) before and
+  after tuning. It is already near the ceiling, so it shows that tuning
+  did no harm there, not that it helped.
+
+`INTERFACE.md` ("Phase 2 parameter tuning") and `results/README.md` give the
+selection rule and the sensitivity of each setting. `scripts/tuning_eval.py`
+is the cached evaluator the tuning uses.
+
+### Report tables and figures
+
+```
+.venv/bin/pip install matplotlib
+.venv/bin/python scripts/make_report_figures.py
+```
+
+This writes the tables (CSV and Markdown) and figures (PDF and PNG) to
+`results/report/`. They use the same plain-diff baseline as `evaluate.py`.
 
 ## Tests
 
@@ -181,4 +209,5 @@ failure that documents a known SimHash limitation.
   suite (see `dataset/provided/NOTES.txt`).
 - Libraries: only the Python standard library (`difflib`, `hashlib`,
   `xml.etree`, `argparse`, among others), plus GNU diff when available.
-  Development uses pytest, mypy and pyflakes.
+  Development uses pytest, mypy and pyflakes; the report figures use
+  matplotlib.

@@ -3,20 +3,20 @@
     "datasets": {
       "provided": {
         "total": 298,
-        "correct": 256,
-        "change": 9,
-        "spurious": 13,
+        "correct": 260,
+        "change": 8,
+        "spurious": 10,
         "eliminate": 20,
         "missing": 0,
-        "incorrect": 42,
-        "accuracy": 85.91
+        "incorrect": 38,
+        "accuracy": 87.25
       },
       "new": {
         "total": 1642,
         "correct": 1619,
-        "change": 17,
+        "change": 16,
         "spurious": 6,
-        "eliminate": 0,
+        "eliminate": 1,
         "missing": 0,
         "incorrect": 23,
         "accuracy": 98.6
@@ -24,13 +24,13 @@
     },
     "combined": {
       "total": 1940,
-      "correct": 1875,
-      "change": 26,
-      "spurious": 19,
-      "eliminate": 20,
+      "correct": 1879,
+      "change": 24,
+      "spurious": 16,
+      "eliminate": 21,
       "missing": 0,
-      "incorrect": 65,
-      "accuracy": 96.65
+      "incorrect": 61,
+      "accuracy": 96.86
     },
     "new_by_change_type": {
       "datastruct": {
@@ -56,9 +56,9 @@
       "reorder": {
         "total": 212,
         "correct": 196,
-        "change": 16,
+        "change": 15,
         "spurious": 0,
-        "eliminate": 0,
+        "eliminate": 1,
         "missing": 0,
         "incorrect": 16,
         "accuracy": 92.45
@@ -207,16 +207,16 @@
     },
     {
       "dataset": "provided",
-      "file": "PluginSearchScope",
+      "file": "SaveManager",
       "version": 2,
-      "total": 8,
-      "correct": 5,
-      "change": 0,
+      "total": 6,
+      "correct": 3,
+      "change": 1,
       "spurious": 0,
-      "eliminate": 3,
+      "eliminate": 2,
       "missing": 0,
       "incorrect": 3,
-      "accuracy": 62.5
+      "accuracy": 50.0
     },
     {
       "dataset": "provided",
@@ -225,23 +225,10 @@
       "total": 12,
       "correct": 8,
       "change": 0,
-      "spurious": 4,
-      "eliminate": 0,
-      "missing": 0,
-      "incorrect": 4,
-      "accuracy": 66.67
-    },
-    {
-      "dataset": "provided",
-      "file": "SaveManager",
-      "version": 2,
-      "total": 6,
-      "correct": 4,
-      "change": 1,
-      "spurious": 0,
+      "spurious": 3,
       "eliminate": 1,
       "missing": 0,
-      "incorrect": 2,
+      "incorrect": 4,
       "accuracy": 66.67
     },
     {
@@ -258,14 +245,40 @@
       "accuracy": 71.43
     },
     {
+      "dataset": "provided",
+      "file": "PluginSearchScope",
+      "version": 2,
+      "total": 8,
+      "correct": 6,
+      "change": 0,
+      "spurious": 0,
+      "eliminate": 2,
+      "missing": 0,
+      "incorrect": 2,
+      "accuracy": 75.0
+    },
+    {
+      "dataset": "provided",
+      "file": "ResourceCompareInput",
+      "version": 2,
+      "total": 15,
+      "correct": 12,
+      "change": 1,
+      "spurious": 2,
+      "eliminate": 0,
+      "missing": 0,
+      "incorrect": 3,
+      "accuracy": 80.0
+    },
+    {
       "dataset": "new",
       "file": "reorder03",
       "version": 2,
       "total": 43,
       "correct": 35,
-      "change": 8,
+      "change": 7,
       "spurious": 0,
-      "eliminate": 0,
+      "eliminate": 1,
       "missing": 0,
       "incorrect": 8,
       "accuracy": 81.4
@@ -282,19 +295,6 @@
       "missing": 0,
       "incorrect": 8,
       "accuracy": 82.61
-    },
-    {
-      "dataset": "provided",
-      "file": "ASTResolving",
-      "version": 2,
-      "total": 18,
-      "correct": 15,
-      "change": 2,
-      "spurious": 0,
-      "eliminate": 1,
-      "missing": 0,
-      "incorrect": 3,
-      "accuracy": 83.33
     },
     {
       "dataset": "provided",

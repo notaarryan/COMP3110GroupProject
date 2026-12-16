@@ -16,7 +16,7 @@ from resolve import resolve
 from simhash import candidate_sets
 from split import detect_splits
 
-#: Current default, pending tuning on the dataset (INTERFACE.md).
+#: Retained by Phase 2 instructor-only tuning; see INTERFACE.md.
 DEFAULT_THRESHOLD = 0.45
 
 #: Header row of the printed table, as in the course's example output.

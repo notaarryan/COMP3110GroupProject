@@ -1,6 +1,6 @@
 # Project status
 
-Last updated: 2026-12-10. Signatures and conventions are in `INTERFACE.md`.
+Last updated: 2026-12-16. Signatures and conventions are in `INTERFACE.md`.
 
 ## Stages
 
@@ -22,7 +22,7 @@ Last updated: 2026-12-10. Signatures and conventions are in `INTERFACE.md`.
 python -m unittest discover -s tests
 ```
 
-158 tests run: 2 skipped, 1 expected failure, the rest pass. The skipped tests
+164 tests run: 2 skipped, 1 expected failure, the rest pass. The skipped tests
 need GNU diff. `README.md` has the setup, usage and evaluation instructions.
 
 ## Dataset
@@ -52,6 +52,13 @@ the slide 24 fixture with difflib. No third-party dependencies were added.
 
 ## Recent changes to review
 
+- P4 tuning: `scripts/tuning_eval.py` (moved from `scripts/evaluate.py` in the merge) and `scripts/tune.py` reuse the existing
+  loader/scorer. Selected k=5 and content/context weights 0.70/0.30; retained
+  match threshold 0.45 and split cutoff 0.85. Instructor-only search improved
+  accuracy from 256/298 to 260/298; held-out group accuracy stayed 1619/1642.
+  Trial data, final counts and the before/after report table are in `results/`.
+  All runs used difflib; see `INTERFACE.md` for the selection rule and sensitivity.
+
 - `lhdiff.py`: the CLI prints the course's table (a header, then every old
   line with its new line right-aligned, -1 for no match); a split prints its
   first new line, and `--verbose` lists the whole split. `lhdiff.run()` is
@@ -80,7 +87,7 @@ the slide 24 fixture with difflib. No third-party dependencies were added.
   the development machine has no GNU diff.
 - Short renamed lines are hard for SimHash. In the `if (num1>num2)` test file
   the true match beats `return list;` but ties for 3rd of 5 when every changed
-  line is a candidate. It still falls within k = 15; P4 re-scores it.
+  line is a candidate. It still falls within k = 5; P4 re-scores it.
 - On slide 24 with difflib, stage 1 maps old 7 to new 9, so old 8 cannot
   reach its true match. See `INTERFACE.md`.
 - Very long lines are slow. Levenshtein (P2, also used by `split.py`) is pure
@@ -99,17 +106,20 @@ Done:
 - [x] Dataset loader (`dataset_loader.py`), scoring library (`scorer.py`)
       and evaluation runner (`scripts/evaluate.py`)
 - [x] README with setup, usage, dataset and evaluation instructions
+- [x] P4 parameter tuning on the instructor dataset and held-out group check
+      (Nand): k=5, weights 0.7/0.3, threshold 0.45 and split cutoff 0.85 kept
+- [x] Report tables and figures (`scripts/make_report_figures.py`, Nifemi)
+- [x] End-to-end run on the slide examples and `dataset/new` (all 5 split
+      pairs fully correct with difflib; slide 24 has the brace issue above)
 
 Left:
 
-- [ ] Tune the 0.45 match threshold and the 0.85 split cutoff on the dataset
-      with `scripts/evaluate.py` (Nand)
-- [ ] Decide the blank-line policy: two blank lines score at least 0.6, so
-      blank lines pair up by context alone (group)
+- [ ] Decide the blank-line policy: two blank lines score at least 0.7, so
+      blank lines pair up by context alone (group); tuning did not change it
 - [ ] Optional: merge detection, the mirror of split detection (Nifemi)
 - [ ] Optional: let stage 4 revisit diff matches of lone `}` and blank
       lines, which reordered code can pin to the wrong place
 - [ ] Optional: add a merge pair and a multi-version pair to the dataset
-- [ ] Run the GNU diff backend once on Linux (Ujwal)
+- [ ] Run the GNU diff backend once on Linux (Ujwal); tuning used difflib only
 - [ ] Ujwal, Tobi and Nifemi review the recent changes to their modules
 - [ ] Write the report and make the team slide (group)

@@ -10,8 +10,8 @@ _TOKEN = re.compile(r"\w+", re.UNICODE)
 _WHITESPACE_RUN = re.compile(r"\s+")
 
 #: Weights for `combined_similarity` (INTERFACE.md). Other stages import these.
-CONTENT_WEIGHT = 0.6
-CONTEXT_WEIGHT = 0.4
+CONTENT_WEIGHT = 0.7
+CONTEXT_WEIGHT = 0.3
 
 
 def content_similarity(a: str, b: str) -> float:
@@ -77,6 +77,6 @@ def combined_similarity(
     context_a: str,
     context_b: str,
 ) -> float:
-    """`CONTENT_WEIGHT * content + CONTEXT_WEIGHT * context` (0.6 / 0.4)."""
+    """`CONTENT_WEIGHT * content + CONTEXT_WEIGHT * context` (0.7 / 0.3)."""
     return (CONTENT_WEIGHT * content_similarity(content_a, content_b)
             + CONTEXT_WEIGHT * context_similarity(context_a, context_b))
