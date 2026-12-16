@@ -190,6 +190,46 @@ class TraceTests(unittest.TestCase):
         [row] = self.analyse()
         self.assertEqual((row.bic, row.blame.commit), (side, side))
 
+    def test_a_file_that_only_existed_on_the_merged_branch(self) -> None:
+        self.repo.commit("Add docs", {"README.md": "docs\n"})
+        self.repo.git("checkout", "-q", "-b", "side")
+        created = self.repo.commit("Add Calc", {PATH: calc("        if (x > limit) {\n")})
+        side = self.repo.commit("Loosen the bound", {PATH: calc("        if (x >= limit) {\n")})
+        self.repo.git("checkout", "-q", "main")
+        self.repo.commit("More docs", {"README.md": "more docs\n"})
+        self.repo.git("merge", "-q", "--no-ff", "-m", "Merge side", "side")
+        self.repo.commit("Fix bug in clamp", {PATH: calc("        if (x > limit) {\n")})
+
+        [row] = self.analyse()
+        self.assertEqual((row.bic, row.blame.commit), (side, side))   # not the merge
+        self.assertEqual(row.first_appeared, created)
+
+    def merge_that_reindents(self) -> tuple[str, str]:
+        """A side branch changes line 6; the merge also re-indents it."""
+        self.repo.commit("Add Calc", {PATH: calc("        if (x > limit) {\n")})
+        self.repo.git("checkout", "-q", "-b", "side")
+        side = self.repo.commit("Loosen the bound", {PATH: calc("        if (x >= limit) {\n")})
+        self.repo.git("checkout", "-q", "main")
+        self.repo.commit("Add docs", {"README.md": "docs\n"})
+        self.repo.git("merge", "-q", "--no-ff", "--no-commit", "side")
+        merge = self.repo.commit("Merge side", {PATH: calc("        if ( x >= limit ) {\n")})
+        return side, merge
+
+    def test_a_merge_that_only_reindents_a_side_branch_line(self) -> None:
+        side, merge = self.merge_that_reindents()
+        self.repo.commit("Fix bug in clamp", {PATH: calc("        if (x > limit) {\n")})
+
+        [row] = self.analyse()
+        self.assertEqual(row.blame.commit, merge)              # blame stops at the merge
+        self.assertEqual(row.bic, side)                        # the real edit was on side
+        self.assertEqual(row.trace.kind_at(merge), "whitespace")
+
+    def test_diff_snippet_of_a_merge_commit(self) -> None:
+        _, merge = self.merge_that_reindents()
+        snippet = szz.diff_snippet(szz.Repo(self.repo.root), merge, PATH, 5)
+        [marked] = [row for row in snippet.split("\n") if row.startswith(">>")]
+        self.assertEqual(marked, ">>+        if ( x >= limit ) {")
+
     def test_a_stray_carriage_return_does_not_shift_line_numbers(self) -> None:
         def cr(check: str) -> str:
             return calc(check).replace("package demo;", "package demo; // a\rb")
@@ -306,6 +346,26 @@ class ManualCheckTests(unittest.TestCase):
         self.assertEqual(self.read()[-1]["human_verdict"], "correct")
 
 
+    def test_a_failed_rewrite_leaves_the_file_as_it_was(self) -> None:
+        self.write(self.rows, seed=1)
+        before = self.path.read_bytes()
+        real = szz.manual_record
+        calls = []
+
+        def fail_on_second(repo: szz.Repo, row: szz.Row) -> dict[str, str]:
+            calls.append(row)
+            if len(calls) == 2:
+                raise KeyboardInterrupt
+            return real(repo, row)
+
+        with patch.object(szz, "manual_record", side_effect=fail_on_second):
+            with self.assertRaises(KeyboardInterrupt):
+                szz.write_manual_check(self.repo, self.rows, self.path, 3, 1)
+        self.assertEqual(self.path.read_bytes(), before)
+        self.assertEqual([p.name for p in self.path.parent.iterdir()
+                          if p.name.startswith(".manual_check")], [])
+
+
 class FixDetectionTests(unittest.TestCase):
     def test_fix_keywords_and_issue_ids(self) -> None:
         for message in ["Fix NPE in StringUtils", "fixes #12", "Fixed a crash",
@@ -391,6 +451,16 @@ class LineTests(unittest.TestCase):
         self.assertEqual(szz.consistent_renames(old, new, [0, 1, 2, 3, 4, 5]),
                          frozenset({("count", "total")}))
         self.assertEqual(szz.consistent_renames(old[:1], new[:1], [0]), frozenset())
+
+    def test_swapped_arguments_and_partial_swaps_are_not_renames(self) -> None:
+        # Reversing argument order on two lines: lo -> hi and hi -> lo.
+        old = ["return Math.max(lo, hi);", "check(lo, hi);"]
+        new = ["return Math.max(hi, lo);", "check(hi, lo);"]
+        self.assertEqual(szz.consistent_renames(old, new, [0, 1]), frozenset())
+        # start -> end on two lines, but start is still used elsewhere.
+        old = ["a = start;", "b = start;", "c = start;"]
+        new = ["a = end;", "b = end;", "c = start;"]
+        self.assertEqual(szz.consistent_renames(old, new, [0, 1, 2]), frozenset())
 
 
 @unittest.skipUnless(shutil.which("git"), "needs git")

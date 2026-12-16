@@ -156,10 +156,12 @@ def consistent_renames(old_lines: Sequence[str], new_lines: Sequence[str],
                        old_of: Sequence[int]) -> frozenset[Swap]:
     """Identifier swaps that one file change makes consistently.
 
-    A swap x -> y counts if at least two matched line pairs make it and x is
-    never swapped for anything else in the same change. One line that swaps
-    one variable for another is a real edit; a variable renamed throughout a
-    file is cosmetic.
+    A swap x -> y counts if at least two matched line pairs make it, x is
+    never swapped for anything else in the same change, x no longer appears
+    anywhere in the new version, and y -> x is not also a swap. One line that
+    swaps one variable for another, or two lines that swap the order of two
+    arguments, is a real edit; a variable renamed throughout a file is
+    cosmetic.
     """
     seen: Counter[Swap] = Counter()
     targets: dict[str, set[str]] = {}
@@ -169,8 +171,12 @@ def consistent_renames(old_lines: Sequence[str], new_lines: Sequence[str],
         for swap in set(swapped_identifiers(old_lines[old_index], new_lines[new_index]) or ()):
             seen[swap] += 1
             targets.setdefault(swap[0], set()).add(swap[1])
+    if not seen:
+        return frozenset()
+    still_used = {token for line in new_lines for token in IDENTIFIER_RE.findall(line)}
     return frozenset(swap for swap, count in seen.items()
-                     if count >= 2 and len(targets[swap[0]]) == 1)
+                     if count >= 2 and len(targets[swap[0]]) == 1
+                     and swap[0] not in still_used and (swap[1], swap[0]) not in seen)
 
 
 def change_kind(old: str, new: str, split: bool = False,
@@ -585,34 +591,41 @@ def trace_lines(tracker: Tracker, start: str, path: str, lines: Sequence[int],
         first = change.parents[0] if change.parents else ""
         older_blob = (None if change.status.startswith("A") or not first
                       else repo.blob_id(first, change.before))
-        if older_blob is None:
+        is_merge = len(change.parents) > 1
+        if older_blob is None and not is_merge:
             finish("introduced", commit, after)  # the file was created here
             break
-        if too_large(tracker, older_blob, newer):
+        # At a merge whose first parent lacks the file, every line is new
+        # relative to it; merged_from looks for it in the other parents.
+        if older_blob is not None and too_large(tracker, older_blob, newer):
             finish("too-large")
             break
-        mapped = tracker.line_map(older_blob, newer)
-        old_text, new_text = tracker.lines(older_blob), tracker.lines(newer)
+        mapped = tracker.line_map(older_blob, newer) if older_blob is not None else None
+        old_text = tracker.lines(older_blob) if older_blob is not None else []
+        new_text = tracker.lines(newer)
         renames: frozenset[Swap] | None = None
         from_merge: dict[tuple[str, str, str], dict[int, int]] = {}  # parent -> line -> index
         for original in list(live):
             index = live[original]
             trace = traces[original]
-            older = mapped.old_of[index]
+            older = mapped.old_of[index] if mapped is not None else -1
             kind = ""
-            if older >= 0:
+            if mapped is not None and older >= 0:
                 if renames is None and swapped_identifiers(old_text[older], new_text[index]):
                     renames = consistent_renames(old_text, new_text, mapped.old_of)
                 kind = change_kind(old_text[older], new_text[index], older in mapped.split_olds,
                                    renames or frozenset())
-            if len(change.parents) > 1 and kind != "same":
-                # A merge: if another parent already had the line (unchanged, or
-                # at all when the first parent lacks it), it came from there.
+            if is_merge and kind != "same":
+                # A merge: the line came from another parent if that parent had
+                # it unchanged, changed only cosmetically while the first parent
+                # had a real difference, or at all when the first parent lacks it.
                 source = merged_from(tracker, change, newer, index, new_text)
-                if source is not None and (older < 0 or source[3] == "same"):
-                    parent, parent_blob, parent_index, merge_kind = source
+                if source is not None and (
+                        older < 0 or source[4] == "same"
+                        or (kind == "modified" and source[4] in COSMETIC)):
+                    parent, parent_path, parent_blob, parent_index, merge_kind = source
                     trace.steps.append(Step(commit, merge_kind, after, index))
-                    from_merge.setdefault((parent, change.before, parent_blob), {})[original] = (
+                    from_merge.setdefault((parent, parent_path, parent_blob), {})[original] = (
                         parent_index)
                     del live[original]
                     continue
@@ -635,6 +648,9 @@ def trace_lines(tracker: Tracker, start: str, path: str, lines: Sequence[int],
                 trace.steps.extend(found.steps)
                 trace.status, trace.bic = found.status, found.bic
                 trace.bic_path, trace.bic_line = found.bic_path, found.bic_line
+        if older_blob is None:   # a merge that added the file: nothing older on this line
+            finish("introduced", commit, after)
+            break
         current = older_blob
         depth += 1
     if live:
@@ -643,16 +659,21 @@ def trace_lines(tracker: Tracker, start: str, path: str, lines: Sequence[int],
 
 
 def merged_from(tracker: Tracker, change: Change, newer: str, index: int,
-                new_text: Sequence[str]) -> tuple[str, str, int, str] | None:
-    """Where a line new relative to a merge's first parent came from.
+                new_text: Sequence[str]) -> tuple[str, str, str, int, str] | None:
+    """Where a line of a merge came from, if not from its first parent.
 
-    Returns (parent, its blob, the line's index there, change kind) for the
-    first other parent whose version of the file has the line, else None.
+    Returns (parent, the file's path there, its blob, the line's index there,
+    change kind) for the first other parent whose version of the file has the
+    line, else None.
     """
     for parent in change.parents[1:]:
-        blob = tracker.repo.blob_id(parent, change.before)
+        path = change.before
+        blob = tracker.repo.blob_id(parent, path)
+        if blob is None and change.after != path:
+            path = change.after
+            blob = tracker.repo.blob_id(parent, path)
         if blob == newer:   # the merge took this parent's version of the file as it was
-            return parent, newer, index, "same"
+            return parent, path, newer, index, "same"
         if blob is None or too_large(tracker, blob, newer):
             continue
         mapped = tracker.line_map(blob, newer)
@@ -663,7 +684,7 @@ def merged_from(tracker: Tracker, change: Change, newer: str, index: int,
                        if swapped_identifiers(old_text[older], new_text[index]) else frozenset())
             kind = change_kind(old_text[older], new_text[index], older in mapped.split_olds,
                                renames)
-            return parent, blob, older, kind
+            return parent, path, blob, older, kind
     return None
 
 
@@ -709,7 +730,10 @@ def diff_snippet(repo: Repo, commit: str, path: str, line: int, context: int = 3
     """
     if not commit:
         return ""
-    out = repo.text("show", "--format=", "--no-color", "-U3", commit, "--", path)
+    # A merge is diffed against its first parent, as the trace compared it
+    # (plain `git show` prints a combined diff the parser can't read).
+    out = repo.text("show", "--format=", "--no-color", "--diff-merges=first-parent", "-U3",
+                    commit, "--", path)
     rows: list[tuple[int, str]] = []   # (new line or -1, text)
     new_line = 0
     in_hunk = False   # "+++"/"---" are headers only before a file's first hunk
@@ -937,17 +961,27 @@ def write_manual_check(repo: Repo, rows: list[Row], path: Path, size: int, seed:
         keys += [key(old) for old in previous
                  if old.get("human_verdict", "").strip() and key(old) not in keys]
     old_by_key = {key(old): old for old in previous}
-    with path.open("w", newline="", encoding="utf-8") as handle:
-        writer = csv.DictWriter(handle, fieldnames=MANUAL_FIELDS, lineterminator="\n",
-                                extrasaction="ignore")
-        writer.writeheader()
-        for k in keys:
-            old = old_by_key.get(k, {})
-            row = by_key.get(k)
-            record = manual_record(repo, row) if row else {f: old.get(f, "") for f in MANUAL_FIELDS}
-            for name in KEPT_FIELDS:
-                record[name] = old.get(name, "")
-            writer.writerow(record)
+    # Build every record first (this runs git), then replace the file in one
+    # step, so a failure or Ctrl-C part way leaves the old file intact.
+    records = []
+    for k in keys:
+        old = old_by_key.get(k, {})
+        row = by_key.get(k)
+        record = manual_record(repo, row) if row else {f: old.get(f, "") for f in MANUAL_FIELDS}
+        for name in KEPT_FIELDS:
+            record[name] = old.get(name, "")
+        records.append(record)
+    fd, temp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
+    try:
+        with os.fdopen(fd, "w", newline="", encoding="utf-8") as out:
+            writer = csv.DictWriter(out, fieldnames=MANUAL_FIELDS, lineterminator="\n",
+                                    extrasaction="ignore")
+            writer.writeheader()
+            writer.writerows(records)
+        os.replace(temp, path)
+    except BaseException:
+        Path(temp).unlink(missing_ok=True)
+        raise
     return len(keys) - drawn, drawn
 
 
