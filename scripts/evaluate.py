@@ -4,8 +4,10 @@
 Ground truth comes from Ujwal's `dataset_loader.py` and each file pair is
 scored by Tobi's `scorer.score_mapping`. This script adds the baseline, the
 per-dataset and per-change-type summaries, crash handling and the CSV/JSON
-output. The tool runs with its current defaults (threshold, backend); this
-script never tunes it.
+output. The tool runs with its default threshold and the difflib backend,
+pinned so the numbers are the same on every machine (with `auto`, a machine
+with GNU diff would use it and can score differently; see INTERFACE.md).
+This script never tunes it.
 
 Scoring rules (INTERFACE.md, "Dataset format"):
 - Only the ORIG lines listed in VERSION 2 and higher are scored. VERSION 1 is
@@ -14,7 +16,10 @@ Scoring rules (INTERFACE.md, "Dataset format"):
   A predicted deletion (-1) is correct only if the ground truth is -1.
 - Errors: change = mapped to the wrong line, spurious = mapped a deleted line,
   eliminate = reported a surviving line as deleted, missing = no prediction
-  at all (the method crashed on that pair).
+  at all (the method crashed on that pair, or its files could not be read).
+- A test whose XML can't be loaded has no scored lines to count, so it is
+  reported as an error, and the script exits with status 1 because the
+  totals then leave that test out.
 
 A method's output omits deleted lines (INTERFACE.md), so before scoring every
 old line the method didn't map is filled in as deleted. A prediction can then
@@ -47,7 +52,7 @@ sys.path.insert(0, str(REPO))
 
 from dataset_loader import EvalPair, evaluation_pairs, load_test  # noqa: E402
 from lhdiff import DEFAULT_THRESHOLD, run  # noqa: E402
-from preprocess import gnu_diff_available, read_lines  # noqa: E402
+from preprocess import read_lines  # noqa: E402
 from scorer import score_mapping  # noqa: E402
 
 DATASETS = {"provided": REPO / "dataset" / "provided", "new": REPO / "dataset" / "new"}
@@ -58,9 +63,14 @@ Method = Callable[[Path, Path], Mapping]
 # --------------------------------------------------------------------------
 # Methods: each takes (old file, new file) and returns a 0-indexed mapping.
 
+#: The diff backend the tool is scored with. Pinned (not "auto") so the
+#: results match the report figures and don't depend on the machine.
+TOOL_BACKEND = "difflib"
+
+
 def tool_method(old_path: Path, new_path: Path) -> Mapping:
-    """LHDiff with its current defaults."""
-    return run(str(old_path), str(new_path))
+    """LHDiff with its default threshold and the pinned backend."""
+    return run(str(old_path), str(new_path), backend=TOOL_BACKEND)
 
 
 def baseline_method(old_path: Path, new_path: Path) -> Mapping:
@@ -193,12 +203,12 @@ def evaluate(dataset: str, methods: Iterable[str], verbose: bool) -> list[Row]:
                                 error=f"load failed: {load_error}"))
             continue
         for pair in pairs:
-            old_count = len(read_lines(str(pair.old_path)))
             for method in methods:
                 start = time.perf_counter()
                 error = ""
                 predicted: Mapping | None
-                try:
+                try:  # reading the old file is inside: a missing file counts as missing lines
+                    old_count = len(read_lines(str(pair.old_path)))
                     predicted = complete(METHODS[method](pair.old_path, pair.new_path), old_count)
                 except Exception as exc:  # count the pair's lines as incorrect, keep going
                     predicted = None
@@ -300,7 +310,7 @@ def main(argv: list[str] | None = None) -> int:
         writer.writerows(row.csv_row() for row in rows)
     summary["settings"] = {
         "threshold": DEFAULT_THRESHOLD,
-        "backend": "auto (" + ("gnu" if gnu_diff_available() else "difflib") + " on this machine)",
+        "backend": TOOL_BACKEND + " (pinned)",
         "baseline": "difflib.SequenceMatcher(autojunk=False) on raw lines",
         "python": platform.python_version(),
         "errors": sum(1 for r in rows if r.error),
@@ -310,6 +320,11 @@ def main(argv: list[str] | None = None) -> int:
         for r in worst]
     (args.out / "summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     print(f"\nWrote {args.out / 'evaluation.csv'} and {args.out / 'summary.json'}")
+    errors = sum(1 for r in rows if r.error)
+    if errors:
+        print(f"{errors} error(s): the totals above are incomplete (see ERROR lines)",
+              file=sys.stderr)
+        return 1
     return 0
 
 

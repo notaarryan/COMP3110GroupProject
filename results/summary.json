@@ -173,7 +173,7 @@
   },
   "settings": {
     "threshold": 0.45,
-    "backend": "auto (difflib on this machine)",
+    "backend": "difflib (pinned)",
     "baseline": "difflib.SequenceMatcher(autojunk=False) on raw lines",
     "python": "3.14.5",
     "errors": 0

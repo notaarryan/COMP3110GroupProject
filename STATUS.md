@@ -25,7 +25,7 @@ Last updated: 2026-12-16. Signatures and conventions are in `INTERFACE.md`.
 python -m unittest discover -s tests
 ```
 
-178 tests run: 2 skipped, 1 expected failure, the rest pass. The skipped tests
+195 tests run: 2 skipped, 1 expected failure, the rest pass. The skipped tests
 need GNU diff. `README.md` has the setup, usage and evaluation instructions.
 
 ## Dataset
@@ -90,8 +90,25 @@ the slide 24 fixture with difflib. No third-party dependencies were added.
 "Phase 3", and the README). The results are in `results/szz/`, with the
 write-up in `results/szz/summary.md`. To do:
 
+Latest run, after the code-review fixes: on 50 fixes (529 lines), the BIC
+(the line's last real edit) agrees with blame on 276 of 512 lines (53.9%).
+In 223 of the 236 disagreements, blame stopped at a cosmetic change. The
+changes in this round:
+
+- The history is now walked along first parents, and lines that came from
+  another branch are followed into it.
+- A word swap only counts as a cosmetic rename if the file change makes it
+  consistently, and a method swap never does.
+- The last real edit is the primary answer.
+- The manual-check sample is frozen.
+- The cache is written atomically.
+- Lines are numbered the way git numbers them.
+
+To do:
+
 - [ ] Group: fill `human_verdict` in `results/szz/manual_check.csv` (25
-      rows). `claude_assessment` is a preliminary AI reading, not ground truth.
+      rows, redrawn for this run). `claude_assessment` is a preliminary AI
+      reading of the primary answer, not ground truth.
 - [ ] Update `results/szz/summary.md` with the verified precision.
 
 ## Known limitations

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import csv
 import os
+import random
 import re
 import shutil
 import subprocess
@@ -10,6 +12,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -98,13 +101,13 @@ class TraceTests(unittest.TestCase):
                          [(fix, 6, "if ( x > limit + 1 ) {")])
         row = rows[0]
         self.assertEqual(row.blame.commit, reformat)       # plain SZZ stops at the reformat
-        self.assertEqual(row.trace.bic, introduced)         # LHDiff goes through it
+        self.assertEqual(row.bic, introduced)               # LHDiff goes through it
+        self.assertEqual(row.first_appeared, introduced)
         self.assertEqual(row.trace.status, "introduced")
         self.assertEqual(row.blame_kind, "whitespace")
-        self.assertEqual(row.last_edit, introduced)
-        self.assertEqual(szz.line_record(row)["lhdiff_steps"], 2)
+        self.assertEqual(szz.line_record(row)["trace_steps"], 2)
 
-    def test_a_modified_line_is_traced_to_its_origin_and_last_edit(self) -> None:
+    def test_the_primary_answer_is_the_last_real_edit(self) -> None:
         created = self.repo.commit("Add Calc", {PATH: calc("        if (x > limit) {\n")})
         changed = self.repo.commit("Change the bound",
                                    {PATH: calc("        if (x > limit + 1) {\n")})
@@ -112,9 +115,12 @@ class TraceTests(unittest.TestCase):
 
         [row] = self.analyse()
         self.assertEqual(row.blame.commit, changed)
-        self.assertEqual(row.trace.bic, created)            # the line's origin
-        self.assertEqual(row.last_edit, changed)            # its last real change
+        self.assertEqual(row.bic, changed)                  # primary: its last real change
+        self.assertEqual(row.first_appeared, created)       # secondary: the line's origin
         self.assertEqual(row.blame_kind, "modified")
+        record = szz.line_record(row)
+        self.assertEqual((record["bic"], record["bic_first_appeared"], record["agree"]),
+                         (changed, created, True))
 
     def test_follows_a_file_rename(self) -> None:
         old = "src/main/java/demo/Old.java"
@@ -124,7 +130,7 @@ class TraceTests(unittest.TestCase):
         self.repo.commit("Fix bug in clamp", {PATH: calc("        if (x > limit) {\n")})
 
         [row] = self.analyse()
-        self.assertEqual(row.trace.bic, created)
+        self.assertEqual(row.bic, created)
         self.assertEqual(row.blame.commit, created)
 
     def test_skips_merges_tests_and_non_fixes(self) -> None:
@@ -155,12 +161,149 @@ class TraceTests(unittest.TestCase):
         self.assertEqual((fixes, rows), ([], []))
         self.assertEqual(counts["fixes_without_traceable_lines"], 1)
 
+    def test_a_change_made_on_a_merged_branch_is_credited_to_that_branch(self) -> None:
+        created = self.repo.commit("Add Calc", {PATH: calc("        if (x > limit) {\n")})
+        self.repo.git("checkout", "-q", "-b", "side")
+        side = self.repo.commit("Loosen the bound", {PATH: calc("        if (x >= limit) {\n")})
+        self.repo.git("checkout", "-q", "main")
+        self.repo.commit("Double by adding", {PATH: calc("        if (x > limit) {\n").replace(
+            "value * 2", "value + value")})
+        self.repo.git("merge", "-q", "--no-ff", "-m", "Merge side", "side")
+        self.repo.commit("Fix bug in clamp", {PATH: calc("        if (x > limit) {\n").replace(
+            "value * 2", "value + value")})
+
+        [row] = self.analyse()
+        self.assertEqual(row.trace.status, "introduced")
+        self.assertEqual(row.blame.commit, side)
+        self.assertEqual(row.bic, side)                     # not the merge commit
+        self.assertEqual(row.first_appeared, created)
+
+    def test_a_merge_that_takes_the_file_unchanged_from_the_branch(self) -> None:
+        self.repo.commit("Add Calc", {PATH: calc("        if (x > limit) {\n")})
+        self.repo.git("checkout", "-q", "-b", "side")
+        side = self.repo.commit("Loosen the bound", {PATH: calc("        if (x >= limit) {\n")})
+        self.repo.git("checkout", "-q", "main")
+        self.repo.commit("Add docs", {"README.md": "docs\n"})   # main leaves Calc alone
+        self.repo.git("merge", "-q", "--no-ff", "-m", "Merge side", "side")
+        self.repo.commit("Fix bug in clamp", {PATH: calc("        if (x > limit) {\n")})
+
+        [row] = self.analyse()
+        self.assertEqual((row.bic, row.blame.commit), (side, side))
+
+    def test_a_stray_carriage_return_does_not_shift_line_numbers(self) -> None:
+        def cr(check: str) -> str:
+            return calc(check).replace("package demo;", "package demo; // a\rb")
+
+        self.repo.commit("Add Calc", {PATH: cr("")})
+        introduced = self.repo.commit("Add a limit check",
+                                      {PATH: cr("        if (x > limit + 1) {\n")})
+        self.repo.commit("Fix bug in clamp", {PATH: cr("        if (x > limit) {\n")})
+
+        [row] = self.analyse()
+        self.assertEqual((row.line, row.text), (6, "if (x > limit + 1) {"))
+        self.assertEqual(row.bic, introduced)
+        self.assertEqual(row.blame.commit, introduced)
+
+    def test_one_failing_fix_does_not_stop_the_run(self) -> None:
+        self.repo.commit("Add Calc", {PATH: calc("        if (x > 1) {\n")})
+        broken = self.repo.commit("Fix bound 2", {PATH: calc("        if (x > 2) {\n")})
+        good = self.repo.commit("Fix bound 3", {PATH: calc("        if (x > 3) {\n")})
+        real = szz.trace_lines
+
+        def trace(tracker: szz.Tracker, start: str, *rest: object) -> object:
+            if start == broken:   # the parent of the good fix
+                raise szz.GitError("simulated failure")
+            return real(tracker, start, *rest)  # type: ignore[arg-type]
+
+        repo = szz.Repo(self.repo.root)
+        tracker = szz.Tracker(repo, None, max_file_lines=1000)
+        failures: list[str] = []
+        try:
+            with patch.object(szz, "trace_lines", side_effect=trace):
+                fixes, rows, counts = szz.analyse(repo, szz.find_fixes(repo, "HEAD", ISSUE),
+                                                  tracker, max_depth=50, log=False,
+                                                  failures=failures)
+        finally:
+            tracker.close()
+        self.assertEqual(counts["fixes_failed"], 1)
+        self.assertEqual([f.commit for f in fixes], [broken])
+        self.assertEqual([r.fix for r in rows], [broken])
+        self.assertTrue(failures[0].startswith(good) and "simulated failure" in failures[0])
+
+    def test_diff_snippet_counts_an_added_line_starting_with_plus_plus(self) -> None:
+        path = "src/main/java/demo/Loop.java"
+        self.repo.commit("Add Loop", {path: "a;\nb;\n"})
+        added = self.repo.commit("Count", {path: "a;\n++i;\nb;\nc;\n"})
+        snippet = szz.diff_snippet(szz.Repo(self.repo.root), added, path, 3)
+        [marked] = [row for row in snippet.split("\n") if row.startswith(">>")]
+        self.assertEqual(marked, ">>+c;")
+
     def test_max_fixes(self) -> None:
         self.repo.commit("Add Calc", {PATH: calc("        if (x > 1) {\n")})
         for bound in range(2, 5):
             self.repo.commit(f"Fix bound {bound}", {PATH: calc(f"        if (x > {bound}) {{\n")})
         repo = szz.Repo(self.repo.root)
         self.assertEqual(len(list(szz.find_fixes(repo, "HEAD", ISSUE, max_fixes=2))), 2)
+
+
+@unittest.skipUnless(shutil.which("git"), "needs git")
+class ManualCheckTests(unittest.TestCase):
+    """manual_check.csv: a frozen sample, and the group's verdicts are never lost."""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        repo = GitRepo(Path(self.tmp.name) / "repo")
+        lines = [f"        int v{i} = x + {i};\n" for i in range(8)]
+        repo.commit("Add Calc", {PATH: calc("".join(lines) + "        if (x > 1) {\n")})
+        repo.commit("Fix bug", {PATH: calc("".join(l.replace("+", "-") for l in lines)
+                                           + "        if (x > 1) {\n")})
+        self.repo = szz.Repo(repo.root)
+        tracker = szz.Tracker(self.repo, None, max_file_lines=1000)
+        try:
+            _, self.rows, _ = szz.analyse(self.repo, szz.find_fixes(self.repo, "HEAD", ISSUE),
+                                          tracker, max_depth=50, log=False)
+        finally:
+            tracker.close()
+        self.path = Path(self.tmp.name) / "manual_check.csv"
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def read(self) -> list[dict[str, str]]:
+        with self.path.open(newline="") as handle:
+            return list(csv.DictReader(handle))
+
+    def write(self, rows: list[szz.Row], seed: int, resample: bool = False) -> list[str]:
+        szz.write_manual_check(self.repo, rows, self.path, 3, seed, resample)
+        return [r["line"] for r in self.read()]
+
+    def set_verdict(self, line: str) -> None:
+        records = self.read()
+        for record in records:
+            if record["line"] == line:
+                record["human_verdict"] = "correct"
+        with self.path.open("w", newline="") as handle:
+            writer = csv.DictWriter(handle, fieldnames=szz.MANUAL_FIELDS, lineterminator="\n")
+            writer.writeheader()
+            writer.writerows(records)
+
+    def test_the_sample_is_frozen_once_written(self) -> None:
+        self.assertEqual(len(self.rows), 8)
+        first = self.write(self.rows, seed=1)
+        self.set_verdict(first[0])
+        # Another seed and fewer rows (as with a smaller --max-fixes): same sample.
+        self.assertEqual(self.write(self.rows[:2], seed=99), first)
+        self.assertEqual([r["human_verdict"] for r in self.read()], ["correct", "", ""])
+
+    def test_resample_keeps_rows_with_a_human_verdict(self) -> None:
+        first = self.write(self.rows, seed=1)
+        self.set_verdict(first[0])
+        seed = next(s for s in range(2, 200)   # a seed whose new sample leaves that row out
+                    if first[0] not in [str(r.line) for r in random.Random(s).sample(self.rows, 3)])
+        lines = self.write(self.rows, seed=seed, resample=True)
+        self.assertEqual(len(lines), 4)               # 3 drawn + the one with a verdict
+        self.assertEqual(lines[-1], first[0])
+        self.assertEqual(self.read()[-1]["human_verdict"], "correct")
 
 
 class FixDetectionTests(unittest.TestCase):
@@ -207,17 +350,92 @@ class LineTests(unittest.TestCase):
                 "@@ -20,0 +18 @@\n+added\n")
         self.assertEqual(szz.deleted_lines(diff), [(2, "old three"), (9, "ten"), (10, "eleven")])
 
+    def test_deleted_lines_starting_with_minus_minus(self) -> None:
+        diff = ("diff --git a/F.java b/F.java\n--- a/F.java\n+++ b/F.java\n"
+                "@@ -5,3 +4,0 @@\n---i;\n-x = 1;\n-y = 2;\n"
+                "diff --git a/G.java b/G.java\n--- a/G.java\n+++ b/G.java\n"
+                "@@ -1 +0,0 @@\n-g;\n")
+        self.assertEqual(szz.deleted_lines(diff),
+                         [(4, "--i;"), (5, "x = 1;"), (6, "y = 2;"), (0, "g;")])
+
     def test_change_kind(self) -> None:
-        cases = [("a = b;", "a = b;", False, "same"),
-                 ("if (x>1)", "if ( x > 1 )", False, "whitespace"),
-                 ("int count = size;", "int total = size;", False, "rename"),
-                 ("return x > 1;", "return x >= 1;", False, "modified"),
-                 ("int a = 1;", "long a = 1;", False, "modified"),   # keywords aren't renames
-                 ("void f(String s) {", "void f(final String s) {", False, "final"),
-                 ("foo(a, b);", "foo(a,", True, "split")]
-        for old, new, split, kind in cases:
-            with self.subTest(old=old, new=new):
-                self.assertEqual(szz.change_kind(old, new, split), kind)
+        renamed = frozenset({("count", "total")})
+        cases = [("a = b;", "a = b;", False, frozenset(), "same"),
+                 ("if (x>1)", "if ( x > 1 )", False, frozenset(), "whitespace"),
+                 ("int count = size;", "int total = size;", False, renamed, "rename"),
+                 # the same swap is a real edit when the file doesn't make it elsewhere
+                 ("int count = size;", "int total = size;", False, frozenset(), "modified"),
+                 ("return x > 1;", "return x >= 1;", False, frozenset(), "modified"),
+                 ("int a = 1;", "long a = 1;", False, frozenset(), "modified"),
+                 ("void f(String s) {", "void f(final String s) {", False, frozenset(), "final"),
+                 ("foo(a, b);", "foo(a,", True, frozenset(), "split")]
+        for old, new, split, renames, kind in cases:
+            with self.subTest(old=old, new=new, renames=renames):
+                self.assertEqual(szz.change_kind(old, new, split, renames), kind)
+
+    def test_a_method_swap_is_never_a_rename(self) -> None:
+        old = ["return Math.min(a, b);", "int c = Math.min(d, e);"]
+        new = ["return Math.max(a, b);", "int c = Math.max(d, e);"]
+        renames = szz.consistent_renames(old, new, [0, 1])
+        self.assertEqual(renames, frozenset())
+        self.assertEqual(szz.change_kind(old[0], new[0], renames=frozenset({("min", "max")})),
+                         "modified")
+
+    def test_consistent_renames(self) -> None:
+        old = ["int count = 0;", "count++;", "return count + limit;", "a = lo;", "b = lo;",
+               "c = lo;"]
+        new = ["int total = 0;", "total++;", "return total + limit;", "a = hi;", "b = low;",
+               "c = lo;"]
+        # count -> total on three lines: a rename. lo -> hi once and lo -> low
+        # once: inconsistent, so neither counts.
+        self.assertEqual(szz.consistent_renames(old, new, [0, 1, 2, 3, 4, 5]),
+                         frozenset({("count", "total")}))
+        self.assertEqual(szz.consistent_renames(old[:1], new[:1], [0]), frozenset())
+
+
+@unittest.skipUnless(shutil.which("git"), "needs git")
+class CacheTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        repo = GitRepo(Path(self.tmp.name) / "repo")
+        first = repo.commit("Add Calc", {PATH: calc("")})
+        second = repo.commit("Add a check", {PATH: calc("        if (x > 1) {\n")})
+        self.repo = szz.Repo(repo.root)
+        self.blobs = (self.repo.blob_id(first, PATH) or "", self.repo.blob_id(second, PATH) or "")
+        self.cache = Path(self.tmp.name) / "cache"
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def map_once(self) -> tuple[szz.LineMap, szz.Tracker]:
+        tracker = szz.Tracker(self.repo, self.cache, 1000)
+        try:
+            return tracker.line_map(*self.blobs), tracker
+        finally:
+            tracker.close()
+
+    def test_the_backend_is_part_of_the_cache_key(self) -> None:
+        a = szz.Tracker(self.repo, self.cache, 1000, backend="difflib")
+        b = szz.Tracker(self.repo, self.cache, 1000, backend="gnu")
+        a.close()
+        b.close()
+        self.assertNotEqual(a.cache_dir, b.cache_dir)
+        self.assertTrue(str(a.cache_dir).endswith("-difflib"))
+
+    def test_a_damaged_entry_is_recomputed(self) -> None:
+        good, first = self.map_once()
+        self.assertEqual(first.calls, 1)
+        [entry] = list(self.cache.rglob("*.json.gz"))
+        entry.write_bytes(b"\x1f\x8b truncated")      # what a killed write could leave
+        again, second = self.map_once()
+        self.assertEqual((second.calls, second.hits), (1, 0))
+        self.assertEqual(list(again.old_of), list(good.old_of))
+        _, third = self.map_once()
+        self.assertEqual((third.calls, third.hits), (0, 1))   # rewritten and readable
+        self.assertEqual([p.name for p in self.cache.rglob(".tmp-*")], [])
+
+    def test_git_numbered_matches_git_line_numbers(self) -> None:
+        self.assertEqual(szz.git_numbered(b"a\rb\nc\r\nd\r"), b"a b\nc\r\nd\r")
 
 
 if __name__ == "__main__":

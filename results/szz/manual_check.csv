@@ -1,18 +1,18 @@
-fix_hash,fix_message,file,line,line_text,lhdiff_bic,blame_bic,lhdiff_bic_diff,blame_bic_diff,claude_assessment,claude_reason,human_verdict,notes
-48bf95fb1326a0fb36254028095bab822dc054af,[LANG-1836] Make TypeUtils.containsTypeVariables and unrollVariables honour the owner type of a ParameterizedType (#1812),src/main/java/org/apache/commons/lang3/reflect/TypeUtils.java,1731,"return unrollVariables(typeArguments, typeArguments.get(type), visited);",019256539de6543046dbf9ac6791f892ff59aac8,8f8cc04e65506fbe79bbc5efa6f7d44d65f0dbf1,"  +    public static Type unrollVariables(Map<TypeVariable<?>, Type> typeArguments, final Type type) {
-  +        if (containsTypeVariables(type)) {
-  +            if (type instanceof TypeVariable<?>) {
->>+                return unrollVariables(typeArguments, typeArguments.get(type));
-  +            }
-  +            if (type instanceof ParameterizedType) {
-  +                final ParameterizedType p = (ParameterizedType) type;","  +                if (!visited.add(var)) {
+fix_hash,fix_message,file,line,line_text,lhdiff_bic,lhdiff_first_appeared,blame_bic,lhdiff_bic_diff,blame_bic_diff,claude_assessment,claude_reason,human_verdict,notes
+48bf95fb1326a0fb36254028095bab822dc054af,[LANG-1836] Make TypeUtils.containsTypeVariables and unrollVariables honour the owner type of a ParameterizedType (#1812),src/main/java/org/apache/commons/lang3/reflect/TypeUtils.java,1731,"return unrollVariables(typeArguments, typeArguments.get(type), visited);",8f8cc04e65506fbe79bbc5efa6f7d44d65f0dbf1,019256539de6543046dbf9ac6791f892ff59aac8,8f8cc04e65506fbe79bbc5efa6f7d44d65f0dbf1,"  +                if (!visited.add(var)) {
   +                    return var;
   +                }
 >>+                return unrollVariables(typeArguments, typeArguments.get(type), visited);
                }
                if (type instanceof ParameterizedType) {
-                   final ParameterizedType p = (ParameterizedType) type;",unclear,"[Preliminary AI assessment, not verified] Blame (8f8cc04) added the `visited` argument to this recursive call. LHDiff (0192565) is where the recursive call first appeared, without cycle tracking. Which commit introduced the bug depends on whether the defect is the recursion itself or the partial cycle handling; check LANG-1836.",,
-e2a0789bc936783fa2a75263412e3359d4c0f97b,Fix search overflow and excessive allocation in Strings,src/main/java/org/apache/commons/lang3/Strings.java,151,final int endLimit = str.length() - searchStr.length() + 1;,6941f81cd321a61217a687c0077fcd0d0a3044a2,6941f81cd321a61217a687c0077fcd0d0a3044a2,"  +            if (startPos < 0) {
+                   final ParameterizedType p = (ParameterizedType) type;","  +                if (!visited.add(var)) {
+  +                    return var;
+  +                }
+>>+                return unrollVariables(typeArguments, typeArguments.get(type), visited);
+               }
+               if (type instanceof ParameterizedType) {
+                   final ParameterizedType p = (ParameterizedType) type;",both_correct,PRELIMINARY AI ASSESSMENT (not verified): 8f8cc04e65 adds this line (the recursive call with `visited`); LHDiff and blame agree.,,
+e2a0789bc936783fa2a75263412e3359d4c0f97b,Fix search overflow and excessive allocation in Strings,src/main/java/org/apache/commons/lang3/Strings.java,151,final int endLimit = str.length() - searchStr.length() + 1;,6941f81cd321a61217a687c0077fcd0d0a3044a2,6941f81cd321a61217a687c0077fcd0d0a3044a2,6941f81cd321a61217a687c0077fcd0d0a3044a2,"  +            if (startPos < 0) {
   +                startPos = 0;
   +            }
 >>+            final int endLimit = str.length() - searchStr.length() + 1;
@@ -24,8 +24,8 @@ e2a0789bc936783fa2a75263412e3359d4c0f97b,Fix search overflow and excessive alloc
 >>+            final int endLimit = str.length() - searchStr.length() + 1;
   +            if (startPos > endLimit) {
   +                return INDEX_NOT_FOUND;
-  +            }",both_correct,"[Preliminary AI assessment, not verified] Both name 6941f81, whose diff adds this exact line.",,
-48bf95fb1326a0fb36254028095bab822dc054af,[LANG-1836] Make TypeUtils.containsTypeVariables and unrollVariables honour the owner type of a ParameterizedType (#1812),src/main/java/org/apache/commons/lang3/reflect/TypeUtils.java,1724,"private static Type unrollVariables(final Map<TypeVariable<?>, Type> typeArguments, final Type type, final Set<TypeVariable<?>> visited) {",8f8cc04e65506fbe79bbc5efa6f7d44d65f0dbf1,8f8cc04e65506fbe79bbc5efa6f7d44d65f0dbf1,"  +        return unrollVariables(typeArguments, type, new HashSet<>());
+  +            }",both_correct,PRELIMINARY AI ASSESSMENT (not verified): 6941f81cd3 adds the endLimit computation; both agree.,,
+48bf95fb1326a0fb36254028095bab822dc054af,[LANG-1836] Make TypeUtils.containsTypeVariables and unrollVariables honour the owner type of a ParameterizedType (#1812),src/main/java/org/apache/commons/lang3/reflect/TypeUtils.java,1724,"private static Type unrollVariables(final Map<TypeVariable<?>, Type> typeArguments, final Type type, final Set<TypeVariable<?>> visited) {",8f8cc04e65506fbe79bbc5efa6f7d44d65f0dbf1,8f8cc04e65506fbe79bbc5efa6f7d44d65f0dbf1,8f8cc04e65506fbe79bbc5efa6f7d44d65f0dbf1,"  +        return unrollVariables(typeArguments, type, new HashSet<>());
   +    }
   +
 >>+    private static Type unrollVariables(final Map<TypeVariable<?>, Type> typeArguments, final Type type, final Set<TypeVariable<?>> visited) {
@@ -37,8 +37,8 @@ e2a0789bc936783fa2a75263412e3359d4c0f97b,Fix search overflow and excessive alloc
 >>+    private static Type unrollVariables(final Map<TypeVariable<?>, Type> typeArguments, final Type type, final Set<TypeVariable<?>> visited) {
            if (containsTypeVariables(type)) {
                if (type instanceof TypeVariable<?>) {
-  -                return unrollVariables(typeArguments, typeArguments.get(type));",both_correct,"[Preliminary AI assessment, not verified] Both name 8f8cc04, which added this method signature. The signature probably changed in the fix only to add a parameter, so this line may not be buggy itself (SZZ noise).",,
-d8470d57fda340864acf5194bb56305a133fba0e,[LANG-980] Use enum constants for duration format units (#1856),src/main/java/org/apache/commons/lang3/time/DurationFormatUtils.java,298,lastOutputSeconds = false;,5111ae7db08a70323a51a21df0bbaf46f21e072e,dc83c2820b96095f63d233475037ca7a9da2839f,"  +                    lastOutputSeconds = false;
+  -                return unrollVariables(typeArguments, typeArguments.get(type));",both_correct,PRELIMINARY AI ASSESSMENT (not verified): 8f8cc04e65 adds this overload signature with the `visited` parameter; both agree.,,
+d8470d57fda340864acf5194bb56305a133fba0e,[LANG-980] Use enum constants for duration format units (#1856),src/main/java/org/apache/commons/lang3/time/DurationFormatUtils.java,298,lastOutputSeconds = false;,5111ae7db08a70323a51a21df0bbaf46f21e072e,5111ae7db08a70323a51a21df0bbaf46f21e072e,dc83c2820b96095f63d233475037ca7a9da2839f,"  +                    lastOutputSeconds = false;
   +                } else if (value == M) {
   +                    buffer.append(padWithZeros ? StringUtils.leftPad(Integer.toString(months), count, '0') : Integer.toString(months));
 >>+                    lastOutputSeconds = false;
@@ -50,8 +50,8 @@ d8470d57fda340864acf5194bb56305a133fba0e,[LANG-980] Use enum constants for durat
 >>+                lastOutputSeconds = false;
   +                lastOutputZero = minutes == 0;
   +                if (!inOptional || !lastOutputZero) {
-  +                    buffer.append(paddedValue(minutes, padWithZeros, count));",lhdiff_correct,"[Preliminary AI assessment, not verified] Fix commit is probably a false positive: matched only on LANG-980, and the commit is a refactoring (enum constants), not a bug fix. Blame stops at a 'Sort members' commit that moved the whole method without changing this line (pure move). LHDiff traces through the move to the commit whose diff adds this exact line. The line is generic (`lastOutputSeconds = false;` appears in several branches), and LHDiff's snippet shows a sibling copy, but 5111ae7 added all the copies, so the BIC holds.",,
-f004a9cb42be7d35f66b73faa96616ce482e531b,[LANG-1839] Fix recursive toString traversal cleanup (#1855),src/main/java/org/apache/commons/lang3/builder/ToStringBuilder.java,385,return this;,12c32597453bd6e855d96dd9de1cecec90ff8ea2,12c32597453bd6e855d96dd9de1cecec90ff8ea2,"  +     */
+  +                    buffer.append(paddedValue(minutes, padWithZeros, count));",unclear,"PRELIMINARY AI ASSESSMENT (not verified): Generic line `lastOutputSeconds = false;` repeated in every branch. LHDiff's snippet marks the copy in the months branch, not the minutes branch, so it may have followed the wrong copy. Blame's dc83c2820b is 'Sort main members' (a move), so blame is wrong too. The fix itself is a refactoring (false-positive fix).",,
+f004a9cb42be7d35f66b73faa96616ce482e531b,[LANG-1839] Fix recursive toString traversal cleanup (#1855),src/main/java/org/apache/commons/lang3/builder/ToStringBuilder.java,385,return this;,12c32597453bd6e855d96dd9de1cecec90ff8ea2,12c32597453bd6e855d96dd9de1cecec90ff8ea2,12c32597453bd6e855d96dd9de1cecec90ff8ea2,"  +     */
   +    public ToStringBuilder append(String fieldName, int[] array, boolean fullDetail) {
   +        style.append(buffer, fieldName, array, new Boolean(fullDetail));
 >>+        return this;
@@ -63,8 +63,8 @@ f004a9cb42be7d35f66b73faa96616ce482e531b,[LANG-1839] Fix recursive toString trav
 >>+        return this;
   +    }
   +
-  +    /**",both_correct,"[Preliminary AI assessment, not verified] Both name the initial check-in 12c3259. The line is generic (`return this;`), so the two snippets show different methods from the same commit.",,
-d8470d57fda340864acf5194bb56305a133fba0e,[LANG-980] Use enum constants for duration format units (#1856),src/main/java/org/apache/commons/lang3/time/DurationFormatUtils.java,299,lastOutputZero = minutes == 0;,85959a457076b740380c4d6f3d83098edd17a9e7,dc83c2820b96095f63d233475037ca7a9da2839f,"               } else if (value.equals(m)) {
+  +    /**",both_correct,"PRELIMINARY AI ASSESSMENT (not verified): 12c3259745 adds this `return this;` with its method; both agree. A generic line, so weak evidence of a bug.",,
+d8470d57fda340864acf5194bb56305a133fba0e,[LANG-980] Use enum constants for duration format units (#1856),src/main/java/org/apache/commons/lang3/time/DurationFormatUtils.java,299,lastOutputZero = minutes == 0;,85959a457076b740380c4d6f3d83098edd17a9e7,85959a457076b740380c4d6f3d83098edd17a9e7,dc83c2820b96095f63d233475037ca7a9da2839f,"               } else if (value.equals(m)) {
   -                buffer.append(paddedValue(minutes, padWithZeros, count));
                    lastOutputSeconds = false;
 >>+                lastOutputZero = minutes == 0;
@@ -76,8 +76,8 @@ d8470d57fda340864acf5194bb56305a133fba0e,[LANG-980] Use enum constants for durat
 >>+                lastOutputZero = minutes == 0;
   +                if (!inOptional || !lastOutputZero) {
   +                    buffer.append(paddedValue(minutes, padWithZeros, count));
-  +                }",lhdiff_correct,"[Preliminary AI assessment, not verified] Fix commit is probably a false positive: matched only on LANG-980, and the commit is a refactoring (enum constants), not a bug fix. Blame stops at a 'Sort members' commit that moved the whole method without changing this line (pure move). LHDiff traces through the move to the commit whose diff adds this exact line. ",,
-48bf95fb1326a0fb36254028095bab822dc054af,[LANG-1836] Make TypeUtils.containsTypeVariables and unrollVariables honour the owner type of a ParameterizedType (#1812),src/main/java/org/apache/commons/lang3/reflect/TypeUtils.java,1726,if (type instanceof TypeVariable<?>) {,019256539de6543046dbf9ac6791f892ff59aac8,fe1c7903a8b97badb59f4c63b440c35bee4cf6c1,"  +     */
+  +                }",lhdiff_correct,PRELIMINARY AI ASSESSMENT (not verified): 85959a4570 adds `lastOutputZero = minutes == 0;` (the snippet shows it added). Blame's dc83c2820b only moved it ('Sort main members'). Fix is a refactoring (false-positive fix).,,
+48bf95fb1326a0fb36254028095bab822dc054af,[LANG-1836] Make TypeUtils.containsTypeVariables and unrollVariables honour the owner type of a ParameterizedType (#1812),src/main/java/org/apache/commons/lang3/reflect/TypeUtils.java,1726,if (type instanceof TypeVariable<?>) {,019256539de6543046dbf9ac6791f892ff59aac8,019256539de6543046dbf9ac6791f892ff59aac8,fe1c7903a8b97badb59f4c63b440c35bee4cf6c1,"  +     */
   +    public static Type unrollVariables(Map<TypeVariable<?>, Type> typeArguments, final Type type) {
   +        if (containsTypeVariables(type)) {
 >>+            if (type instanceof TypeVariable<?>) {
@@ -89,21 +89,21 @@ d8470d57fda340864acf5194bb56305a133fba0e,[LANG-980] Use enum constants for durat
 >>+            if (type instanceof TypeVariable<?>) {
   +                return unrollVariables(typeArguments, typeArguments.get(type));
   +            }
-  +            if (type instanceof ParameterizedType) {",lhdiff_correct,"[Preliminary AI assessment, not verified] Blame stops at a 'Sort members' commit that moved the whole method without changing this line (pure move). LHDiff traces through the move to the commit whose diff adds this exact line. ",,
-651283fedbdd1fc59cc2e7cf8c14ca2b7dd691bf,Fix null parameter types in reflection method and constructor lookup (#1870),src/main/java/org/apache/commons/lang3/reflect/MethodUtils.java,401,for (int paramIdx = bestMatchParameterTypes.length - 1; paramIdx < requestTypes.length; paramIdx++) {,1a20867d01ef8ee5b32b0620125b7c38a10b80c5,14d34506c993dcefa0860e4a98fa30062d851997,"               MemberUtils.setAccessibleWorkaround(bestMatch);
-           }
-  +
->>+        if (bestMatch != null && bestMatch.isVarArgs() && bestMatch.getParameterTypes().length > 0 && parameterTypes.length > 0) {
-  +            final Class<?>[] methodParameterTypes = bestMatch.getParameterTypes();
-  +            final Class<?> methodParameterComponentType = methodParameterTypes[methodParameterTypes.length - 1].getComponentType();
-  +            final String methodParameterComponentTypeName = ClassUtils.primitiveToWrapper(methodParameterComponentType).getName();","  -                            && !varVargTypeName.equals(requestTypeSuperClassName) && !componentType.isAssignableFrom(requestLastType)) {
+  +            if (type instanceof ParameterizedType) {",lhdiff_correct,PRELIMINARY AI ASSESSMENT (not verified): 019256539d first wrote this line in unrollVariables. Blame's fe1c7903a8 is a member-sorting commit that moved the method.,,
+651283fedbdd1fc59cc2e7cf8c14ca2b7dd691bf,Fix null parameter types in reflection method and constructor lookup (#1870),src/main/java/org/apache/commons/lang3/reflect/MethodUtils.java,401,for (int paramIdx = bestMatchParameterTypes.length - 1; paramIdx < requestTypes.length; paramIdx++) {,14d34506c993dcefa0860e4a98fa30062d851997,1a20867d01ef8ee5b32b0620125b7c38a10b80c5,14d34506c993dcefa0860e4a98fa30062d851997,"  -                            && !varVargTypeName.equals(requestTypeSuperClassName) && !componentType.isAssignableFrom(requestLastType)) {
   +                final Class<?>[] bestMatchParameterTypes = bestMatch.getParameterTypes();
   +                final Class<?> varArgType = bestMatchParameterTypes[bestMatchParameterTypes.length - 1].getComponentType();
 >>+                for (int paramIdx = bestMatchParameterTypes.length - 1; paramIdx < requestTypes.length; paramIdx++) {
   +                    final Class<?> parameterType = requestTypes[paramIdx];
   +                    if (!ClassUtils.isAssignable(parameterType, varArgType, true)) {
-                           return null;",blame_correct,"[Preliminary AI assessment, not verified] Blame (14d3450) is the commit whose diff adds this for-loop. LHDiff followed a 'modified' step to a different line (`if (bestMatch != null && bestMatch.isVarArgs() ...`) and over-traced to 1a20867. Its last_edit (14d3450) agrees with blame.",,
-e871e5b3052df0e6047180ff9c5d2e8d17e06c85,Preserve enclosing context and member names in ClassUtils.getShortClassName(Class) (#1818),src/main/java/org/apache/commons/lang3/ClassUtils.java,1154,x = x.getDeclaringClass();,4052e9862bf540f0b294bcf58aad5b5e85eae4ad,c79a10240bd7ddcb956c3f6853f956e0251fb745,"  +            Class<?> x = c;
+                           return null;","  -                            && !varVargTypeName.equals(requestTypeSuperClassName) && !componentType.isAssignableFrom(requestLastType)) {
+  +                final Class<?>[] bestMatchParameterTypes = bestMatch.getParameterTypes();
+  +                final Class<?> varArgType = bestMatchParameterTypes[bestMatchParameterTypes.length - 1].getComponentType();
+>>+                for (int paramIdx = bestMatchParameterTypes.length - 1; paramIdx < requestTypes.length; paramIdx++) {
+  +                    final Class<?> parameterType = requestTypes[paramIdx];
+  +                    if (!ClassUtils.isAssignable(parameterType, varArgType, true)) {
+                           return null;",both_correct,PRELIMINARY AI ASSESSMENT (not verified): 14d34506c9 rewrote the varargs loop and added this line; both agree.,,
+e871e5b3052df0e6047180ff9c5d2e8d17e06c85,Preserve enclosing context and member names in ClassUtils.getShortClassName(Class) (#1818),src/main/java/org/apache/commons/lang3/ClassUtils.java,1154,x = x.getDeclaringClass();,4052e9862bf540f0b294bcf58aad5b5e85eae4ad,4052e9862bf540f0b294bcf58aad5b5e85eae4ad,c79a10240bd7ddcb956c3f6853f956e0251fb745,"  +            Class<?> x = c;
   +            while (x != null) {
   +                parts.push(x.getSimpleName());
 >>+                x = x.getDeclaringClass();
@@ -115,21 +115,21 @@ e871e5b3052df0e6047180ff9c5d2e8d17e06c85,Preserve enclosing context and member n
 >>+                    x = x.getDeclaringClass();
   +                }
   +                base = String.join(""."", parts);
-               }",lhdiff_correct,"[Preliminary AI assessment, not verified] Blame stops at c79a102, which only re-indented the line (whitespace). LHDiff traces to 4052e98, which added it.",,
-8baa3561883e15c65f02ce8ca2f8c61675b6aaf6,Correct Fraction documentation and exception messages,src/main/java/org/apache/commons/lang3/math/Fraction.java,591,"throw new ArithmeticException(""overflow: numerator too large after multiply"");",13ae992c23f9e693903f32c77e018de27f66442c,8a95db3d42432490ef2d2e3d054d97f4cdc0f28e,"  +        BigInteger w = t.divide(BigInteger.valueOf(d2));
-  +        if (w.bitLength() > 31) {
-  +            throw new ArithmeticException
->>+                (""overflow: numerator too large after multiply"");
-  +        }
-  +        return new Fraction
-  +            (w.intValue(),","           if (w.bitLength() > 31) {
+               }",lhdiff_correct,"PRELIMINARY AI ASSESSMENT (not verified): 4052e9862b adds `x = x.getDeclaringClass();`. Blame's c79a10240b only re-indents it (4 more spaces), a whitespace change.",,
+8baa3561883e15c65f02ce8ca2f8c61675b6aaf6,Correct Fraction documentation and exception messages,src/main/java/org/apache/commons/lang3/math/Fraction.java,591,"throw new ArithmeticException(""overflow: numerator too large after multiply"");",8a95db3d42432490ef2d2e3d054d97f4cdc0f28e,13ae992c23f9e693903f32c77e018de27f66442c,8a95db3d42432490ef2d2e3d054d97f4cdc0f28e,"           if (w.bitLength() > 31) {
   -            throw new ArithmeticException
   -                (""overflow: numerator too large after multiply"");
 >>+            throw new ArithmeticException(""overflow: numerator too large after multiply"");
            }
   -        return new Fraction
-  -            (w.intValue(),",lhdiff_correct,"[Preliminary AI assessment, not verified] Fix commit is a false positive: it rewords exception messages and docs; it matched on 'Fix inaccurate arithmetic and GCD comments', which the filter missed. Blame stops at 8a95db3, which joined a statement split over two lines into one. LHDiff traces through the join to 13ae992. Our classifier labels the join 'modified' because LHDiff does not detect merges.",,
-8baa3561883e15c65f02ce8ca2f8c61675b6aaf6,Correct Fraction documentation and exception messages,src/main/java/org/apache/commons/lang3/math/Fraction.java,234,"throw new ArithmeticException(""Numerator too large to represent as an Integer."");",3e2d12ad711331abb7b3560c8e51a828dc79ffff,3e2d12ad711331abb7b3560c8e51a828dc79ffff,"           }
+  -            (w.intValue(),","           if (w.bitLength() > 31) {
+  -            throw new ArithmeticException
+  -                (""overflow: numerator too large after multiply"");
+>>+            throw new ArithmeticException(""overflow: numerator too large after multiply"");
+           }
+  -        return new Fraction
+  -            (w.intValue(),",both_wrong,"PRELIMINARY AI ASSESSMENT (not verified): 8a95db3d42 only joined `throw new ArithmeticException` and its message, which were split over two lines, into one: cosmetic. The content came from 13ae992c23 (LHDiff's first-appeared answer). A line join isn't one of our cosmetic kinds, so both tools stop there. The fix only corrects documentation and messages (false-positive fix).",,
+8baa3561883e15c65f02ce8ca2f8c61675b6aaf6,Correct Fraction documentation and exception messages,src/main/java/org/apache/commons/lang3/math/Fraction.java,234,"throw new ArithmeticException(""Numerator too large to represent as an Integer."");",3e2d12ad711331abb7b3560c8e51a828dc79ffff,3e2d12ad711331abb7b3560c8e51a828dc79ffff,3e2d12ad711331abb7b3560c8e51a828dc79ffff,"           }
   -        return new Fraction(numerator, denominator);
   +        if (Math.abs(numeratorValue) > Integer.MAX_VALUE) {
 >>+            throw new ArithmeticException(""Numerator too large to represent as an Integer."");
@@ -141,21 +141,21 @@ e871e5b3052df0e6047180ff9c5d2e8d17e06c85,Preserve enclosing context and member n
 >>+            throw new ArithmeticException(""Numerator too large to represent as an Integer."");
   +        }
   +        return new Fraction((int) numeratorValue, denominator);
-       }",both_correct,"[Preliminary AI assessment, not verified] Fix commit is a false positive: it rewords exception messages and docs; it matched on 'Fix inaccurate arithmetic and GCD comments', which the filter missed. Both name 3e2d12a, which added the line.",,
-e985f2eec421adac19fbf070734cee0a1348d61f,[LANG-1838] Fix resource paths for unnamed packages (#1824),src/main/java/org/apache/commons/lang3/ClassPathUtils.java,142,"return packageToPath(context.getName()) + ""/"" + resourceName;",43008052af8543899996c6bd2410429398f9582d,03f74ba5a127d40eb280b4866fc2c0c338915809,"  +        Validate.notNull(context, ""Parameter '%s' must not be null!"", ""context"" );
-  +        Validate.notNull(resourceName, ""Parameter '%s' must not be null!"", ""resourceName"");
-  +        StringBuilder sb = new StringBuilder();
->>+        sb.append(context.getName().replace('.', '/'));
-  +        sb.append(""/"");
-  +        sb.append(resourceName);
-  +        return sb.toString();","  +        Validate.notNull(context, ""context"");
+       }",both_correct,PRELIMINARY AI ASSESSMENT (not verified): 3e2d12ad71 adds this overflow check and message; both agree. The fix only changes the message text (false-positive fix).,,
+e985f2eec421adac19fbf070734cee0a1348d61f,[LANG-1838] Fix resource paths for unnamed packages (#1824),src/main/java/org/apache/commons/lang3/ClassPathUtils.java,142,"return packageToPath(context.getName()) + ""/"" + resourceName;",03f74ba5a127d40eb280b4866fc2c0c338915809,43008052af8543899996c6bd2410429398f9582d,03f74ba5a127d40eb280b4866fc2c0c338915809,"  +        Validate.notNull(context, ""context"");
            Validate.notNull(resourceName, ""resourceName"");
   -        return context.getName().replace('.', '/') + ""/"" + resourceName;
 >>+        return packageToPath(context.getName()) + ""/"" + resourceName;
   +    }
   +
-  +    /**",unclear,"[Preliminary AI assessment, not verified] Blame (03f74ba) changed the line to call packageToPath(). LHDiff traces to 4300805, where the path was built with context.getName().replace(...). The unnamed-package bug may come from either form; check LANG-1838.",,
-f004a9cb42be7d35f66b73faa96616ce482e531b,[LANG-1839] Fix recursive toString traversal cleanup (#1855),src/main/java/org/apache/commons/lang3/builder/RecursiveToStringStyle.java,206,if (isVisited(value)) {,11e2dad29e2ae58d3bd604233af55183ccee1d17,11e2dad29e2ae58d3bd604233af55183ccee1d17,"  +    protected void appendInternal(final StringBuffer buffer, final String fieldName, final Object value, final boolean detail) {
+  +    /**","  +        Validate.notNull(context, ""context"");
+           Validate.notNull(resourceName, ""resourceName"");
+  -        return context.getName().replace('.', '/') + ""/"" + resourceName;
+>>+        return packageToPath(context.getName()) + ""/"" + resourceName;
+  +    }
+  +
+  +    /**",both_correct,PRELIMINARY AI ASSESSMENT (not verified): 03f74ba5a1 changes the line to use packageToPath (a real change); both agree.,,
+f004a9cb42be7d35f66b73faa96616ce482e531b,[LANG-1839] Fix recursive toString traversal cleanup (#1855),src/main/java/org/apache/commons/lang3/builder/RecursiveToStringStyle.java,206,if (isVisited(value)) {,11e2dad29e2ae58d3bd604233af55183ccee1d17,11e2dad29e2ae58d3bd604233af55183ccee1d17,11e2dad29e2ae58d3bd604233af55183ccee1d17,"  +    protected void appendInternal(final StringBuffer buffer, final String fieldName, final Object value, final boolean detail) {
   +        if (detail && value != null && accept(value.getClass())
   +                && !(value instanceof Number || value instanceof Boolean || value instanceof Character)) {
 >>+            if (isVisited(value)) {
@@ -167,21 +167,21 @@ f004a9cb42be7d35f66b73faa96616ce482e531b,[LANG-1839] Fix recursive toString trav
 >>+            if (isVisited(value)) {
   +                appendCyclicObject(buffer, fieldName, value);
   +                return;
-  +            }",both_correct,"[Preliminary AI assessment, not verified] Both name 11e2dad, which added the line.",,
-48bf95fb1326a0fb36254028095bab822dc054af,[LANG-1836] Make TypeUtils.containsTypeVariables and unrollVariables honour the owner type of a ParameterizedType (#1812),src/main/java/org/apache/commons/lang3/reflect/TypeUtils.java,1742,final Type[] args = p.getActualTypeArguments().clone();,019256539de6543046dbf9ac6791f892ff59aac8,8f8cc04e65506fbe79bbc5efa6f7d44d65f0dbf1,"  +                    parameterizedTypeArguments = new HashMap<TypeVariable<?>, Type>(typeArguments);
-  +                    parameterizedTypeArguments.putAll(TypeUtils.getTypeArguments(p));
-  +                }
->>+                final Type[] args = p.getActualTypeArguments();
-  +                for (int i = 0; i < args.length; i++) {
-  +                    final Type unrolled = unrollVariables(parameterizedTypeArguments, args[i]);
-  +                    if (unrolled != null) {","                       parameterizedTypeArguments.putAll(getTypeArguments(p));
+  +            }",both_correct,PRELIMINARY AI ASSESSMENT (not verified): 11e2dad29e adds the isVisited check; both agree.,,
+48bf95fb1326a0fb36254028095bab822dc054af,[LANG-1836] Make TypeUtils.containsTypeVariables and unrollVariables honour the owner type of a ParameterizedType (#1812),src/main/java/org/apache/commons/lang3/reflect/TypeUtils.java,1742,final Type[] args = p.getActualTypeArguments().clone();,8f8cc04e65506fbe79bbc5efa6f7d44d65f0dbf1,019256539de6543046dbf9ac6791f892ff59aac8,8f8cc04e65506fbe79bbc5efa6f7d44d65f0dbf1,"                       parameterizedTypeArguments.putAll(getTypeArguments(p));
                    }
   -                final Type[] args = p.getActualTypeArguments();
 >>+                final Type[] args = p.getActualTypeArguments().clone();
                    for (int i = 0; i < args.length; i++) {
   -                    final Type unrolled = unrollVariables(parameterizedTypeArguments, args[i]);
-  +                    final Type unrolled = unrollVariables(parameterizedTypeArguments, args[i], visited);",unclear,"[Preliminary AI assessment, not verified] Blame (8f8cc04) added `.clone()`. LHDiff traces to 0192565, where the statement first appeared without it. Which one is buggy depends on what LANG-1836 fixed on this line.",,
-d8470d57fda340864acf5194bb56305a133fba0e,[LANG-980] Use enum constants for duration format units (#1856),src/main/java/org/apache/commons/lang3/time/DurationFormatUtils.java,280,lastOutputSeconds = false;,5111ae7db08a70323a51a21df0bbaf46f21e072e,dc83c2820b96095f63d233475037ca7a9da2839f,"  +            } else {
+  +                    final Type unrolled = unrollVariables(parameterizedTypeArguments, args[i], visited);","                       parameterizedTypeArguments.putAll(getTypeArguments(p));
+                   }
+  -                final Type[] args = p.getActualTypeArguments();
+>>+                final Type[] args = p.getActualTypeArguments().clone();
+                   for (int i = 0; i < args.length; i++) {
+  -                    final Type unrolled = unrollVariables(parameterizedTypeArguments, args[i]);
+  +                    final Type unrolled = unrollVariables(parameterizedTypeArguments, args[i], visited);",both_correct,PRELIMINARY AI ASSESSMENT (not verified): 8f8cc04e65 adds `.clone()` to this line (a real change); both agree.,,
+d8470d57fda340864acf5194bb56305a133fba0e,[LANG-980] Use enum constants for duration format units (#1856),src/main/java/org/apache/commons/lang3/time/DurationFormatUtils.java,280,lastOutputSeconds = false;,5111ae7db08a70323a51a21df0bbaf46f21e072e,5111ae7db08a70323a51a21df0bbaf46f21e072e,dc83c2820b96095f63d233475037ca7a9da2839f,"  +            } else {
   +                if (value == y) {
   +                    buffer.append(padWithZeros ? StringUtils.leftPad(Integer.toString(years), count, '0') : Integer.toString(years));
 >>+                    lastOutputSeconds = false;
@@ -193,20 +193,19 @@ d8470d57fda340864acf5194bb56305a133fba0e,[LANG-980] Use enum constants for durat
 >>+                lastOutputSeconds = false;
   +                lastOutputZero = months == 0;
   +                if (!inOptional || !lastOutputZero) {
-  +                    buffer.append(paddedValue(months, padWithZeros, count));",lhdiff_correct,"[Preliminary AI assessment, not verified] Fix commit is probably a false positive: matched only on LANG-980, and the commit is a refactoring (enum constants), not a bug fix. Blame stops at a 'Sort members' commit that moved the whole method without changing this line (pure move). LHDiff traces through the move to the commit whose diff adds this exact line. Generic line; see row 4.",,
-f004a9cb42be7d35f66b73faa96616ce482e531b,[LANG-1839] Fix recursive toString traversal cleanup (#1855),src/main/java/org/apache/commons/lang3/builder/ToStringBuilder.java,1167,return getStringBuffer().toString();,12c32597453bd6e855d96dd9de1cecec90ff8ea2,082b2d8b8caa7a1671311adda99008836ffea8f5,"  +     */    
-  +    public String toString() {
-  +        style.appendEnd(buffer, object);
->>+        return buffer.toString();
-  +    }
-  +
-  +}","  +            style.appendEnd(getStringBuffer(), getObject());
+  +                    buffer.append(paddedValue(months, padWithZeros, count));",unclear,"PRELIMINARY AI ASSESSMENT (not verified): Same generic `lastOutputSeconds = false;` as row 4. LHDiff's snippet marks the copy in the years branch, so it may have followed the wrong copy. Blame's dc83c2820b is a move. Fix is a refactoring (false-positive fix).",,
+f004a9cb42be7d35f66b73faa96616ce482e531b,[LANG-1839] Fix recursive toString traversal cleanup (#1855),src/main/java/org/apache/commons/lang3/builder/ToStringBuilder.java,1167,return getStringBuffer().toString();,082b2d8b8caa7a1671311adda99008836ffea8f5,12c32597453bd6e855d96dd9de1cecec90ff8ea2,082b2d8b8caa7a1671311adda99008836ffea8f5,"  +            style.appendEnd(getStringBuffer(), getObject());
            }
   -        return this.getStringBuffer().toString();
 >>+        return getStringBuffer().toString();
        }
-   }",lhdiff_correct,"[Preliminary AI assessment, not verified] Blame stops at 082b2d8 ('Remove redundant syntax'), which only dropped `this.`. LHDiff traces to the initial check-in 12c3259 (`return buffer.toString();`). Our classifier calls the `this.` removal 'modified', so the cosmetic count misses this case.",,
-d8470d57fda340864acf5194bb56305a133fba0e,[LANG-980] Use enum constants for duration format units (#1856),src/main/java/org/apache/commons/lang3/time/DurationFormatUtils.java,293,lastOutputZero = hours == 0;,85959a457076b740380c4d6f3d83098edd17a9e7,dc83c2820b96095f63d233475037ca7a9da2839f,"               } else if (value.equals(H)) {
+   }","  +            style.appendEnd(getStringBuffer(), getObject());
+           }
+  -        return this.getStringBuffer().toString();
+>>+        return getStringBuffer().toString();
+       }
+   }",both_wrong,"PRELIMINARY AI ASSESSMENT (not verified): 082b2d8b8c only drops `this.` (`this.getStringBuffer()` -> `getStringBuffer()`): cosmetic, but not one of our cosmetic kinds (it changes the token count). The content is older (first appeared in 12c3259745).",,
+d8470d57fda340864acf5194bb56305a133fba0e,[LANG-980] Use enum constants for duration format units (#1856),src/main/java/org/apache/commons/lang3/time/DurationFormatUtils.java,293,lastOutputZero = hours == 0;,85959a457076b740380c4d6f3d83098edd17a9e7,85959a457076b740380c4d6f3d83098edd17a9e7,dc83c2820b96095f63d233475037ca7a9da2839f,"               } else if (value.equals(H)) {
   -                buffer.append(paddedValue(hours, padWithZeros, count));
                    lastOutputSeconds = false;
 >>+                lastOutputZero = hours == 0;
@@ -218,8 +217,8 @@ d8470d57fda340864acf5194bb56305a133fba0e,[LANG-980] Use enum constants for durat
 >>+                lastOutputZero = hours == 0;
   +                if (!inOptional || !lastOutputZero) {
   +                    buffer.append(paddedValue(hours, padWithZeros, count));
-  +                }",lhdiff_correct,"[Preliminary AI assessment, not verified] Fix commit is probably a false positive: matched only on LANG-980, and the commit is a refactoring (enum constants), not a bug fix. Blame stops at a 'Sort members' commit that moved the whole method without changing this line (pure move). LHDiff traces through the move to the commit whose diff adds this exact line. ",,
-33a58e56b81a1b78fcf735b2b779cb943970bab5,Fix Object method handling in EventListenerSupport proxies,src/main/java/org/apache/commons/lang3/event/EventUtils.java,86,"case ""equals"":",582cde819c6e4e409d87092b77ed4acb79eb53a7,582cde819c6e4e409d87092b77ed4acb79eb53a7,"  +                switch (method.getName()) {
+  +                }",lhdiff_correct,PRELIMINARY AI ASSESSMENT (not verified): 85959a4570 adds `lastOutputZero = hours == 0;`. Blame's dc83c2820b only moved it. Fix is a refactoring (false-positive fix).,,
+33a58e56b81a1b78fcf735b2b779cb943970bab5,Fix Object method handling in EventListenerSupport proxies,src/main/java/org/apache/commons/lang3/event/EventUtils.java,86,"case ""equals"":",582cde819c6e4e409d87092b77ed4acb79eb53a7,582cde819c6e4e409d87092b77ed4acb79eb53a7,582cde819c6e4e409d87092b77ed4acb79eb53a7,"  +                switch (method.getName()) {
   +                case ""hashCode"":
   +                    return Integer.valueOf(System.identityHashCode(proxy));
 >>+                case ""equals"":
@@ -231,8 +230,8 @@ d8470d57fda340864acf5194bb56305a133fba0e,[LANG-980] Use enum constants for durat
 >>+                case ""equals"":
   +                    return Boolean.valueOf(proxy == parameters[0]);
   +                default: // toString
-  +                    return ObjectUtils.identityToString(proxy);",both_correct,"[Preliminary AI assessment, not verified] Both name 582cde8, which added the line.",,
-d8470d57fda340864acf5194bb56305a133fba0e,[LANG-980] Use enum constants for duration format units (#1856),src/main/java/org/apache/commons/lang3/time/DurationFormatUtils.java,305,lastOutputZero = seconds == 0;,85959a457076b740380c4d6f3d83098edd17a9e7,dc83c2820b96095f63d233475037ca7a9da2839f,"               } else if (value.equals(s)) {
+  +                    return ObjectUtils.identityToString(proxy);",both_correct,"PRELIMINARY AI ASSESSMENT (not verified): 582cde819c adds the `case ""equals"":` branch; both agree.",,
+d8470d57fda340864acf5194bb56305a133fba0e,[LANG-980] Use enum constants for duration format units (#1856),src/main/java/org/apache/commons/lang3/time/DurationFormatUtils.java,305,lastOutputZero = seconds == 0;,85959a457076b740380c4d6f3d83098edd17a9e7,85959a457076b740380c4d6f3d83098edd17a9e7,dc83c2820b96095f63d233475037ca7a9da2839f,"               } else if (value.equals(s)) {
   -                buffer.append(paddedValue(seconds, padWithZeros, count));
                    lastOutputSeconds = true;
 >>+                lastOutputZero = seconds == 0;
@@ -244,8 +243,8 @@ d8470d57fda340864acf5194bb56305a133fba0e,[LANG-980] Use enum constants for durat
 >>+                lastOutputZero = seconds == 0;
   +                if (!inOptional || !lastOutputZero) {
   +                    buffer.append(paddedValue(seconds, padWithZeros, count));
-  +                }",lhdiff_correct,"[Preliminary AI assessment, not verified] Fix commit is probably a false positive: matched only on LANG-980, and the commit is a refactoring (enum constants), not a bug fix. Blame stops at a 'Sort members' commit that moved the whole method without changing this line (pure move). LHDiff traces through the move to the commit whose diff adds this exact line. ",,
-e2a0789bc936783fa2a75263412e3359d4c0f97b,Fix search overflow and excessive allocation in Strings,src/main/java/org/apache/commons/lang3/CharSequenceUtils.java,227,if (start + len2 > len1) {,dee8f6fb849fd3b7d928f13e273f8160f0a45f5b,dee8f6fb849fd3b7d928f13e273f8160f0a45f5b,"  +            }
+  +                }",lhdiff_correct,PRELIMINARY AI ASSESSMENT (not verified): 85959a4570 adds `lastOutputZero = seconds == 0;`. Blame's dc83c2820b only moved it. Fix is a refactoring (false-positive fix).,,
+e2a0789bc936783fa2a75263412e3359d4c0f97b,Fix search overflow and excessive allocation in Strings,src/main/java/org/apache/commons/lang3/CharSequenceUtils.java,227,if (start + len2 > len1) {,dee8f6fb849fd3b7d928f13e273f8160f0a45f5b,dee8f6fb849fd3b7d928f13e273f8160f0a45f5b,dee8f6fb849fd3b7d928f13e273f8160f0a45f5b,"  +            }
   +        }
   +
 >>+        if (start + len2 > len1) {
@@ -257,8 +256,8 @@ e2a0789bc936783fa2a75263412e3359d4c0f97b,Fix search overflow and excessive alloc
 >>+        if (start + len2 > len1) {
   +            start = len1 - len2;
   +        }
-  +",both_correct,"[Preliminary AI assessment, not verified] Both name dee8f6f, which added the line.",,
-48bf95fb1326a0fb36254028095bab822dc054af,[LANG-1836] Make TypeUtils.containsTypeVariables and unrollVariables honour the owner type of a ParameterizedType (#1812),src/main/java/org/apache/commons/lang3/reflect/TypeUtils.java,1749,"return parameterizeWithOwner(p.getOwnerType(), (Class<?>) p.getRawType(), args);",019256539de6543046dbf9ac6791f892ff59aac8,fe1c7903a8b97badb59f4c63b440c35bee4cf6c1,"  +                        args[i] = unrolled;
+  +",both_correct,PRELIMINARY AI ASSESSMENT (not verified): dee8f6fb84 adds this bounds check; both agree.,,
+48bf95fb1326a0fb36254028095bab822dc054af,[LANG-1836] Make TypeUtils.containsTypeVariables and unrollVariables honour the owner type of a ParameterizedType (#1812),src/main/java/org/apache/commons/lang3/reflect/TypeUtils.java,1749,"return parameterizeWithOwner(p.getOwnerType(), (Class<?>) p.getRawType(), args);",019256539de6543046dbf9ac6791f892ff59aac8,019256539de6543046dbf9ac6791f892ff59aac8,fe1c7903a8b97badb59f4c63b440c35bee4cf6c1,"  +                        args[i] = unrolled;
   +                    }
   +                }
 >>+                return parameterizeWithOwner(p.getOwnerType(), (Class<?>) p.getRawType(), args);
@@ -270,8 +269,8 @@ e2a0789bc936783fa2a75263412e3359d4c0f97b,Fix search overflow and excessive alloc
 >>+                return parameterizeWithOwner(p.getOwnerType(), (Class<?>) p.getRawType(), args);
   +            }
   +            if (type instanceof WildcardType) {
-  +                final WildcardType wild = (WildcardType) type;",lhdiff_correct,"[Preliminary AI assessment, not verified] Blame stops at a 'Sort members' commit that moved the whole method without changing this line (pure move). LHDiff traces through the move to the commit whose diff adds this exact line. ",,
-f004a9cb42be7d35f66b73faa96616ce482e531b,[LANG-1839] Fix recursive toString traversal cleanup (#1855),src/main/java/org/apache/commons/lang3/builder/ToStringBuilder.java,516,"style.append(buffer, null, value);",12c32597453bd6e855d96dd9de1cecec90ff8ea2,12c32597453bd6e855d96dd9de1cecec90ff8ea2,"  +     * @return this
+  +                final WildcardType wild = (WildcardType) type;",lhdiff_correct,PRELIMINARY AI ASSESSMENT (not verified): 019256539d first wrote this return in unrollVariables. Blame's fe1c7903a8 is a member-sorting move.,,
+f004a9cb42be7d35f66b73faa96616ce482e531b,[LANG-1839] Fix recursive toString traversal cleanup (#1855),src/main/java/org/apache/commons/lang3/builder/ToStringBuilder.java,516,"style.append(buffer, null, value);",12c32597453bd6e855d96dd9de1cecec90ff8ea2,12c32597453bd6e855d96dd9de1cecec90ff8ea2,12c32597453bd6e855d96dd9de1cecec90ff8ea2,"  +     * @return this
   +     */
   +    public ToStringBuilder append(long value) {
 >>+        style.append(buffer, null, value);
@@ -283,8 +282,8 @@ f004a9cb42be7d35f66b73faa96616ce482e531b,[LANG-1839] Fix recursive toString trav
 >>+        style.append(buffer, null, value);
   +        return this;
   +    }
-  +",both_correct,"[Preliminary AI assessment, not verified] Both name the initial check-in 12c3259. Generic line: the snippets show different append() overloads from the same commit.",,
-bd57d068057083b0337ebd299ae4bd088eda949d,Fix reflective varargs array and null handling,src/main/java/org/apache/commons/lang3/reflect/MethodUtils.java,388,"if (!ClassUtils.isAssignable(parameterType, varArgType, true)) {",14d34506c993dcefa0860e4a98fa30062d851997,14d34506c993dcefa0860e4a98fa30062d851997,"  +                final Class<?> varArgType = bestMatchParameterTypes[bestMatchParameterTypes.length - 1].getComponentType();
+  +",both_correct,PRELIMINARY AI ASSESSMENT (not verified): 12c3259745 adds this append call with its method; both agree.,,
+bd57d068057083b0337ebd299ae4bd088eda949d,Fix reflective varargs array and null handling,src/main/java/org/apache/commons/lang3/reflect/MethodUtils.java,388,"if (!ClassUtils.isAssignable(parameterType, varArgType, true)) {",14d34506c993dcefa0860e4a98fa30062d851997,14d34506c993dcefa0860e4a98fa30062d851997,14d34506c993dcefa0860e4a98fa30062d851997,"  +                final Class<?> varArgType = bestMatchParameterTypes[bestMatchParameterTypes.length - 1].getComponentType();
   +                for (int paramIdx = bestMatchParameterTypes.length - 1; paramIdx < requestTypes.length; paramIdx++) {
   +                    final Class<?> parameterType = requestTypes[paramIdx];
 >>+                    if (!ClassUtils.isAssignable(parameterType, varArgType, true)) {
@@ -296,30 +295,30 @@ bd57d068057083b0337ebd299ae4bd088eda949d,Fix reflective varargs array and null h
 >>+                    if (!ClassUtils.isAssignable(parameterType, varArgType, true)) {
                            return null;
                        }
-                   }",both_correct,"[Preliminary AI assessment, not verified] Both name 14d3450, which added the line.",,
-f004a9cb42be7d35f66b73faa96616ce482e531b,[LANG-1839] Fix recursive toString traversal cleanup (#1855),src/main/java/org/apache/commons/lang3/builder/ToStringBuilder.java,1163,getStringBuffer().append(getStyle().getNullText());,439a9c39654d93eb0200fb6b2030bfac81d88d97,082b2d8b8caa7a1671311adda99008836ffea8f5,"       public String toString() {
-  -        style.appendEnd(this.getStringBuffer(), this.getObject());
-  +        if (this.getObject() == null) {
->>+            this.getStringBuffer().append(this.getStyle().getNullText());
-  +        } else {
-  +            style.appendEnd(this.getStringBuffer(), this.getObject());
-  +        }","  -        if (this.getObject() == null) {
+                   }",both_correct,PRELIMINARY AI ASSESSMENT (not verified): 14d34506c9 adds the isAssignable check; both agree.,,
+f004a9cb42be7d35f66b73faa96616ce482e531b,[LANG-1839] Fix recursive toString traversal cleanup (#1855),src/main/java/org/apache/commons/lang3/builder/ToStringBuilder.java,1163,getStringBuffer().append(getStyle().getNullText());,082b2d8b8caa7a1671311adda99008836ffea8f5,439a9c39654d93eb0200fb6b2030bfac81d88d97,082b2d8b8caa7a1671311adda99008836ffea8f5,"  -        if (this.getObject() == null) {
   -            this.getStringBuffer().append(this.getStyle().getNullText());
   +        if (getObject() == null) {
 >>+            getStringBuffer().append(getStyle().getNullText());
            } else {
   -            style.appendEnd(this.getStringBuffer(), this.getObject());
-  +            style.appendEnd(getStringBuffer(), getObject());",lhdiff_correct,"[Preliminary AI assessment, not verified] Blame stops at 082b2d8, which only dropped `this.`. LHDiff traces to 439a9c3, which added the null-text branch.",,
-d8470d57fda340864acf5194bb56305a133fba0e,[LANG-980] Use enum constants for duration format units (#1856),src/main/java/org/apache/commons/lang3/time/DurationFormatUtils.java,168,CharSequence getValue() {,11ed4603c2ddc8df4078ce9b8ef0f2b562ab4e21,9b2a3771a21c9879976830afef0fc78459df487f,"  +        return count;
-  +    }
-  +
->>+    public Object getValue() {
-  +        return value;
-  +    }
-  +","            * @return Object value, non-null.
+  +            style.appendEnd(getStringBuffer(), getObject());","  -        if (this.getObject() == null) {
+  -            this.getStringBuffer().append(this.getStyle().getNullText());
+  +        if (getObject() == null) {
+>>+            getStringBuffer().append(getStyle().getNullText());
+           } else {
+  -            style.appendEnd(this.getStringBuffer(), this.getObject());
+  +            style.appendEnd(getStringBuffer(), getObject());",both_wrong,"PRELIMINARY AI ASSESSMENT (not verified): 082b2d8b8c only drops `this.` qualifiers: cosmetic, but not one of our cosmetic kinds. The content is older (first appeared in 439a9c3965).",,
+d8470d57fda340864acf5194bb56305a133fba0e,[LANG-980] Use enum constants for duration format units (#1856),src/main/java/org/apache/commons/lang3/time/DurationFormatUtils.java,168,CharSequence getValue() {,5111ae7db08a70323a51a21df0bbaf46f21e072e,11ed4603c2ddc8df4078ce9b8ef0f2b562ab4e21,9b2a3771a21c9879976830afef0fc78459df487f,"  -    public Object getValue() {
+  -        return value;
+  -    }
+>>+        Object getValue() {
+  +            return value;
+  +        }
+   ","            * @return Object value, non-null.
             */
   -        Object getValue() {
 >>+        CharSequence getValue() {
                return value;
            }
-   ",unclear,"[Preliminary AI assessment, not verified] Fix commit is probably a false positive: matched only on LANG-980, and the commit is a refactoring (enum constants), not a bug fix. Blame (9b2a377) changed the return type from Object to CharSequence. LHDiff traces to the origin 11ed460. The line is probably not buggy at all.",,
+   ",blame_correct,"PRELIMINARY AI ASSESSMENT (not verified): Blame's 9b2a3771a2 changed the return type Object -> CharSequence, a real API change. LHDiff counted it as a consistent rename (the same Object -> CharSequence swap occurs on other lines) and went past it to 5111ae7db0, which moved the method into the Token class (re-indented, `public` dropped). A limitation of the rename rule: a consistent type change looks like a rename. Fix is a refactoring (false-positive fix).",,

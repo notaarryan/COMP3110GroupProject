@@ -61,6 +61,14 @@ class ScorerTests(unittest.TestCase):
         self.assertEqual(sorted(e.split(":")[0] for e in errors), ["GC.xml", "broken.xml"])
         self.assertIn("GC.xml:v2: RuntimeError: boom", errors)
 
+    @patch("scorer.run", side_effect=RuntimeError("boom"))
+    def test_without_an_error_list_a_failure_is_raised(self, runner):
+        with tempfile.TemporaryDirectory() as folder:
+            for path in (REPO_ROOT / "dataset" / "provided").glob("asdf[._]*"):
+                shutil.copy(path, folder)
+            with self.assertRaisesRegex(RuntimeError, "boom"):
+                score_dataset(folder)
+
 
 if __name__ == "__main__":
     unittest.main()

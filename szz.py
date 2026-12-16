@@ -16,21 +16,30 @@ tracker (`lhdiff.run`), one commit at a time:
 2. `buggy_lines`: for each `.java` file under `src/main/` that the fix
    changed, the lines it deleted or modified in the parent version. Blank,
    comment-only, brace-only, import and package lines are skipped.
-3. `trace_lines`: walk `git log --follow` from the fix's parent. At each
-   commit C, run LHDiff on (file at C's parent, file at C) and invert the
-   mapping. A line that no older line maps to was introduced by C: that is
-   the LHDiff BIC. The trace also records how the line changed at each step
-   (whitespace, rename, split or a real modification), which gives a second
-   answer, the last commit that changed the line non-cosmetically.
+3. `trace_lines`: walk the file's first-parent history (`git log --follow
+   --first-parent`) from the fix's parent. At each commit C, run LHDiff on
+   (file at C's first parent, file at C) and invert the mapping, recording
+   how the line changed (whitespace, a consistent rename, a split, or a real
+   modification). At a merge, a line that another parent already had is
+   followed into that parent's history instead. A line no older line maps to
+   was introduced by C.
 4. `blame_lines`: plain SZZ with `git blame` on the fix's parent, for the
    same lines.
+
+LHDiff gives two answers per line. The primary one (`Row.bic`) is the last
+real edit: the newest commit that changed the line non-cosmetically, or the
+commit where it first appeared if it never changed. This is what SZZ asks
+for, and what blame would say if it saw through cosmetic changes. The
+secondary one (`Row.first_appeared`) is where the line first appeared.
 
 Usage:
     python3 szz.py --repo work/commons-lang --max-fixes 50 --out results/szz/
 
 Writes lines.csv (one row per traced line), fixes.csv (one row per fix),
-summary.json (the counts) and manual_check.csv (a random sample to check by
-hand; existing assessments and verdicts in it are kept on a rerun).
+summary.json (the counts) and manual_check.csv (a seeded random sample to
+check by hand). Once manual_check.csv exists its rows are frozen: a rerun
+keeps them unless --resample is given, and rows with a human_verdict are
+always kept.
 """
 
 from __future__ import annotations
@@ -40,6 +49,7 @@ import csv
 import gzip
 import hashlib
 import json
+import os
 import random
 import re
 import subprocess
@@ -114,13 +124,64 @@ IDENTIFIER_RE = re.compile(r"[A-Za-z_$][\w$]*")
 COSMETIC = frozenset({"same", "whitespace", "rename", "split", "final"})
 
 
-def change_kind(old: str, new: str, split: bool = False) -> str:
+Swap = tuple[str, str]  # (old identifier, new identifier)
+
+
+def swapped_identifiers(old: str, new: str) -> list[Swap] | None:
+    """The identifier swaps that turn `old` into `new`, or None.
+
+    None if the lines differ in any other way: different tokens, a keyword,
+    or a swapped word that is called as a method (followed by "("). A method
+    swap such as `Math.min` -> `Math.max` changes behaviour, so it is never
+    treated as a rename.
+    """
+    a, b = TOKEN_RE.findall(old), TOKEN_RE.findall(new)
+    if len(a) != len(b):
+        return None
+    swaps: list[Swap] = []
+    for i, (x, y) in enumerate(zip(a, b)):
+        if x == y:
+            continue
+        if not (IDENTIFIER_RE.fullmatch(x) and IDENTIFIER_RE.fullmatch(y)):
+            return None
+        if x in JAVA_KEYWORDS or y in JAVA_KEYWORDS:
+            return None
+        if i + 1 < len(a) and "(" in (a[i + 1], b[i + 1]):
+            return None
+        swaps.append((x, y))
+    return swaps or None
+
+
+def consistent_renames(old_lines: Sequence[str], new_lines: Sequence[str],
+                       old_of: Sequence[int]) -> frozenset[Swap]:
+    """Identifier swaps that one file change makes consistently.
+
+    A swap x -> y counts if at least two matched line pairs make it and x is
+    never swapped for anything else in the same change. One line that swaps
+    one variable for another is a real edit; a variable renamed throughout a
+    file is cosmetic.
+    """
+    seen: Counter[Swap] = Counter()
+    targets: dict[str, set[str]] = {}
+    for new_index, old_index in enumerate(old_of):
+        if old_index < 0 or old_lines[old_index] == new_lines[new_index]:
+            continue
+        for swap in set(swapped_identifiers(old_lines[old_index], new_lines[new_index]) or ()):
+            seen[swap] += 1
+            targets.setdefault(swap[0], set()).add(swap[1])
+    return frozenset(swap for swap, count in seen.items()
+                     if count >= 2 and len(targets[swap[0]]) == 1)
+
+
+def change_kind(old: str, new: str, split: bool = False,
+                renames: frozenset[Swap] = frozenset()) -> str:
     """Classify how `old` became `new`.
 
     Returns "split" if the old line became several new lines, "same" if the
     text is identical, "whitespace" if only whitespace differs, "final" if
     only `final` modifiers were added or removed (a common mass clean-up),
-    "rename" if only identifiers differ (same tokens otherwise), and
+    "rename" if the only differences are identifier swaps that the whole file
+    change makes consistently (`renames`, see `consistent_renames`), and
     "modified" if anything else changed.
     """
     if split:
@@ -132,12 +193,9 @@ def change_kind(old: str, new: str, split: bool = False) -> str:
     a, b = TOKEN_RE.findall(old), TOKEN_RE.findall(new)
     if a != b and [t for t in a if t != "final"] == [t for t in b if t != "final"]:
         return "final"
-    if len(a) == len(b):
-        diffs = [(x, y) for x, y in zip(a, b) if x != y]
-        if diffs and all(IDENTIFIER_RE.fullmatch(x) and IDENTIFIER_RE.fullmatch(y)
-                         and x not in JAVA_KEYWORDS and y not in JAVA_KEYWORDS
-                         for x, y in diffs):
-            return "rename"
+    swaps = swapped_identifiers(old, new)
+    if swaps and all(swap in renames for swap in swaps):
+        return "rename"
     return "modified"
 
 
@@ -242,14 +300,22 @@ def deleted_lines(diff_text: str) -> list[tuple[int, str]]:
     """(0-indexed old line, text) of every line a -U0 unified diff removes.
 
     A modified line appears as removed then added, so this covers both.
+    A removed line whose text starts with "--" (such as `--i;`) shows as
+    "---i;". Only rows before a file's first hunk are headers, so the parser
+    tracks whether it is inside a hunk.
     """
     lines: list[tuple[int, str]] = []
     old_line = 0
+    in_hunk = False
     for row in diff_text.split("\n"):
+        if row.startswith("diff "):
+            in_hunk = False
+            continue
         hunk = HUNK_RE.match(row)
         if hunk:
             old_line = int(hunk.group(1)) - 1
-        elif row.startswith("-") and not row.startswith("---"):
+            in_hunk = True
+        elif in_hunk and row.startswith("-"):
             lines.append((old_line, row[1:]))
             old_line += 1
     return lines
@@ -321,7 +387,8 @@ class Tracker:
         self.hits = 0
         self.seconds = 0.0
         self.tmp = tempfile.TemporaryDirectory(prefix="szz-")
-        self.cache_dir = cache_dir / pipeline_digest() if cache_dir else None
+        # The backend changes LHDiff's answers, so it is part of the cache key.
+        self.cache_dir = (cache_dir / f"{pipeline_digest()}-{backend}" if cache_dir else None)
         if self.cache_dir:
             self.cache_dir.mkdir(parents=True, exist_ok=True)
 
@@ -331,8 +398,33 @@ class Tracker:
     def _path(self, blob_id: str) -> str:
         path = Path(self.tmp.name) / f"{blob_id}.java"
         if not path.exists():
-            path.write_bytes(self.repo.blob(blob_id))
+            path.write_bytes(git_numbered(self.repo.blob(blob_id)))
         return str(path)
+
+    def _load(self, cached: Path) -> LineMap | None:
+        """A cached LineMap, or None if the file is missing or unreadable."""
+        try:
+            data = json.loads(gzip.decompress(cached.read_bytes()))
+            return LineMap(array("i", data["old_of"]), frozenset(data["split_olds"]))
+        except FileNotFoundError:
+            return None
+        except (OSError, EOFError, ValueError, KeyError, TypeError):
+            cached.unlink(missing_ok=True)  # a damaged entry (e.g. an interrupted write)
+            return None
+
+    @staticmethod
+    def _store(cached: Path, result: LineMap) -> None:
+        """Write atomically: a killed run leaves the old entry or none, never half a file."""
+        data = gzip.compress(json.dumps(
+            {"old_of": list(result.old_of), "split_olds": sorted(result.split_olds)}).encode())
+        handle, temp = tempfile.mkstemp(dir=cached.parent, prefix=".tmp-")
+        try:
+            with os.fdopen(handle, "wb") as out:
+                out.write(data)
+            os.replace(temp, cached)
+        except BaseException:
+            Path(temp).unlink(missing_ok=True)
+            raise
 
     def lines(self, blob_id: str) -> list[str]:
         if blob_id not in self.lines_cache:
@@ -348,9 +440,9 @@ class Tracker:
             self.hits += 1
             return self.maps[key]
         cached = self.cache_dir / f"{old_blob}_{new_blob}.json.gz" if self.cache_dir else None
-        if cached and cached.exists():
-            data = json.loads(gzip.decompress(cached.read_bytes()))
-            result = LineMap(array("i", data["old_of"]), frozenset(data["split_olds"]))
+        loaded = self._load(cached) if cached else None
+        if loaded is not None:
+            result = loaded
             self.hits += 1
         else:
             start = time.perf_counter()
@@ -363,8 +455,7 @@ class Tracker:
                     old_of[new] = old
             result = LineMap(old_of, frozenset(o for o, ns in mapping.items() if len(ns) > 1))
             if cached:
-                cached.write_bytes(gzip.compress(json.dumps(
-                    {"old_of": list(old_of), "split_olds": sorted(result.split_olds)}).encode()))
+                self._store(cached, result)
         self.maps[key] = result
         # Drop the temporary blob files of big pairs once mapped; lines stay cached.
         for blob in key:
@@ -372,9 +463,14 @@ class Tracker:
         return result
 
 
+#: Bump when the input given to LHDiff changes (e.g. `git_numbered`), to
+#: invalidate the disk cache.
+CACHE_FORMAT = "2"
+
+
 def pipeline_digest() -> str:
     """Hash of the tracker's source, so a code change invalidates the disk cache."""
-    digest = hashlib.sha256()
+    digest = hashlib.sha256(CACHE_FORMAT.encode())
     here = Path(__file__).resolve().parent
     for name in ("preprocess.py", "similarity.py", "simhash.py", "resolve.py", "split.py",
                  "lhdiff.py"):
@@ -382,19 +478,55 @@ def pipeline_digest() -> str:
     return digest.hexdigest()[:12]
 
 
-def file_history(repo: Repo, start: str, path: str) -> list[tuple[str, str, str, str]]:
-    """(commit, status, path before, path after) for each commit that changed
-    `path`, newest first, following renames (`git log --follow`)."""
-    out = repo.text("log", "--follow", "-M", "--format=%x1e%H", "--name-status", start, "--", path)
+def git_numbered(data: bytes) -> bytes:
+    """`data` changed so that `read_lines` numbers its lines the way git does.
+
+    git splits lines on LF only, but `read_lines` also splits on a lone CR.
+    A stray CR inside a line would shift every later line by one between
+    the fix's diff (git) and the tracker. Each line keeps a trailing CR
+    (a CRLF line ending, which both treat the same); any other CR becomes
+    a space, so the line count matches git's.
+    """
+    out = []
+    for line in data.split(b"\n"):
+        ending = b"\r" if line.endswith(b"\r") else b""
+        body = line[:-1] if ending else line
+        out.append(body.replace(b"\r", b" ") + ending)
+    return b"\n".join(out)
+
+
+@dataclass(frozen=True)
+class Change:
+    """One commit in a file's first-parent history."""
+    commit: str
+    parents: tuple[str, ...]
+    status: str    # git's name-status letter: A, M, R100, ...
+    before: str    # the file's path in the first parent
+    after: str     # the file's path in the commit
+
+
+def file_history(repo: Repo, start: str, path: str) -> list[Change]:
+    """The commits that changed `path`, newest first, following renames.
+
+    Walks first parents only (`--first-parent`): each commit is compared with
+    its first parent, and consecutive commits in the list are consecutive
+    versions of the file. Without it, `git log` lists commits from every
+    branch by date, and a side-branch commit would be diffed against a
+    parent that is not the next version in the list. Merges on the walked
+    line are listed (compared with their first parent); `trace_lines`
+    follows a line into a merge's other parents when it came from there.
+    """
+    out = repo.text("log", "--follow", "--first-parent", "--diff-merges=first-parent", "-M",
+                    "--format=%x1e%H %P", "--name-status", start, "--", path)
     history = []
     for record in out.split("\x1e")[1:]:
         rows = [row for row in record.strip().split("\n") if row]
-        commit = rows[0]
+        commit, *parents = rows[0].split()
         status, before, after = "M", path, path
         for row in rows[1:]:
             parts = row.split("\t")
             status, before, after = parts[0], parts[1], parts[-1]
-        history.append((commit, status, before, after))
+        history.append(Change(commit, tuple(parents), status, before, after))
         path = before
     return history
 
@@ -405,7 +537,9 @@ def trace_lines(tracker: Tracker, start: str, path: str, lines: Sequence[int],
     that introduced them. Returns one Trace per line.
 
     All lines of one file are walked together, so each commit pair is diffed
-    once however many lines are traced.
+    once however many lines are traced. A line that a merge brought in from
+    another parent is traced on into that parent's history (recursively, with
+    the depth that is left).
     """
     repo = tracker.repo
     traces = {line: Trace() for line in lines}
@@ -422,7 +556,8 @@ def trace_lines(tracker: Tracker, start: str, path: str, lines: Sequence[int],
             trace.bic_line = index if commit else -1
         live.clear()
 
-    for commit, status, before, after in file_history(repo, start, path):
+    for change in file_history(repo, start, path):
+        commit, after = change.commit, change.after
         if not live:
             break
         if depth >= max_depth:
@@ -433,8 +568,8 @@ def trace_lines(tracker: Tracker, start: str, path: str, lines: Sequence[int],
             finish("history-end")
             break
         if newer != current:
-            # The version we hold is not this commit's result (a merge in
-            # between). Map our lines onto it first.
+            # The version we hold is not this commit's result (for example a
+            # rename git did not follow). Map our lines onto it first.
             if too_large(tracker, newer, current):
                 finish("too-large")
                 break
@@ -442,13 +577,14 @@ def trace_lines(tracker: Tracker, start: str, path: str, lines: Sequence[int],
             for original in list(live):
                 older = gap.old_of[live[original]]
                 if older < 0:
-                    trace = traces[original]
-                    trace.status = "lost-at-gap"
+                    traces[original].status = "lost-at-gap"
                     del live[original]
                 else:
                     live[original] = older
             current = newer
-        older_blob = None if status.startswith("A") else repo.blob_id(f"{commit}^", before)
+        first = change.parents[0] if change.parents else ""
+        older_blob = (None if change.status.startswith("A") or not first
+                      else repo.blob_id(first, change.before))
         if older_blob is None:
             finish("introduced", commit, after)  # the file was created here
             break
@@ -457,23 +593,78 @@ def trace_lines(tracker: Tracker, start: str, path: str, lines: Sequence[int],
             break
         mapped = tracker.line_map(older_blob, newer)
         old_text, new_text = tracker.lines(older_blob), tracker.lines(newer)
+        renames: frozenset[Swap] | None = None
+        from_merge: dict[tuple[str, str, str], dict[int, int]] = {}  # parent -> line -> index
         for original in list(live):
             index = live[original]
             trace = traces[original]
             older = mapped.old_of[index]
+            kind = ""
+            if older >= 0:
+                if renames is None and swapped_identifiers(old_text[older], new_text[index]):
+                    renames = consistent_renames(old_text, new_text, mapped.old_of)
+                kind = change_kind(old_text[older], new_text[index], older in mapped.split_olds,
+                                   renames or frozenset())
+            if len(change.parents) > 1 and kind != "same":
+                # A merge: if another parent already had the line (unchanged, or
+                # at all when the first parent lacks it), it came from there.
+                source = merged_from(tracker, change, newer, index, new_text)
+                if source is not None and (older < 0 or source[3] == "same"):
+                    parent, parent_blob, parent_index, merge_kind = source
+                    trace.steps.append(Step(commit, merge_kind, after, index))
+                    from_merge.setdefault((parent, change.before, parent_blob), {})[original] = (
+                        parent_index)
+                    del live[original]
+                    continue
             if older < 0:
                 trace.status, trace.bic, trace.bic_path, trace.bic_line = (
                     "introduced", commit, after, index)
                 del live[original]
                 continue
-            kind = change_kind(old_text[older], new_text[index], older in mapped.split_olds)
             trace.steps.append(Step(commit, kind, after, index))
             live[original] = older
+        for (parent, parent_path, _), group in from_merge.items():
+            if depth + 1 >= max_depth:
+                for original in group:
+                    traces[original].status = "depth-limit"
+                continue
+            sub = trace_lines(tracker, parent, parent_path, sorted(set(group.values())),
+                              max_depth - depth - 1)
+            for original, parent_index in group.items():
+                found, trace = sub[parent_index], traces[original]
+                trace.steps.extend(found.steps)
+                trace.status, trace.bic = found.status, found.bic
+                trace.bic_path, trace.bic_line = found.bic_path, found.bic_line
         current = older_blob
         depth += 1
     if live:
         finish("history-end")
     return traces
+
+
+def merged_from(tracker: Tracker, change: Change, newer: str, index: int,
+                new_text: Sequence[str]) -> tuple[str, str, int, str] | None:
+    """Where a line new relative to a merge's first parent came from.
+
+    Returns (parent, its blob, the line's index there, change kind) for the
+    first other parent whose version of the file has the line, else None.
+    """
+    for parent in change.parents[1:]:
+        blob = tracker.repo.blob_id(parent, change.before)
+        if blob == newer:   # the merge took this parent's version of the file as it was
+            return parent, newer, index, "same"
+        if blob is None or too_large(tracker, blob, newer):
+            continue
+        mapped = tracker.line_map(blob, newer)
+        older = mapped.old_of[index]
+        if older >= 0:
+            old_text = tracker.lines(blob)
+            renames = (consistent_renames(old_text, new_text, mapped.old_of)
+                       if swapped_identifiers(old_text[older], new_text[index]) else frozenset())
+            kind = change_kind(old_text[older], new_text[index], older in mapped.split_olds,
+                               renames)
+            return parent, blob, older, kind
+    return None
 
 
 def too_large(tracker: Tracker, *blobs: str) -> bool:
@@ -521,15 +712,19 @@ def diff_snippet(repo: Repo, commit: str, path: str, line: int, context: int = 3
     out = repo.text("show", "--format=", "--no-color", "-U3", commit, "--", path)
     rows: list[tuple[int, str]] = []   # (new line or -1, text)
     new_line = 0
+    in_hunk = False   # "+++"/"---" are headers only before a file's first hunk
     for row in out.split("\n"):
         hunk = re.match(r"@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@", row)
-        if hunk:
+        if row.startswith("diff "):
+            in_hunk = False
+        elif hunk:
             new_line = int(hunk.group(1)) - 1
             rows.append((-2, "..."))
-        elif row[:1] in (" ", "+") and not row.startswith("+++"):
+            in_hunk = True
+        elif in_hunk and row[:1] in (" ", "+"):
             rows.append((new_line, row))
             new_line += 1
-        elif row.startswith("-") and not row.startswith("---"):
+        elif in_hunk and row.startswith("-"):
             rows.append((-1, row))
     target = next((i for i, (n, _) in enumerate(rows) if n == line), None)
     if target is None:
@@ -544,6 +739,13 @@ def diff_snippet(repo: Repo, commit: str, path: str, line: int, context: int = 3
 
 @dataclass
 class Row:
+    """One buggy line of one fix, with LHDiff's and blame's answers.
+
+    The primary LHDiff answer (`bic`) is the line's last real edit: the
+    newest commit that changed it non-cosmetically, or the commit where it
+    first appeared if it was never changed. `first_appeared` is the
+    secondary answer.
+    """
     fix: str
     fix_subject: str
     file: str
@@ -553,9 +755,24 @@ class Row:
     blame: Blame
 
     @property
-    def last_edit(self) -> str:
+    def bic_location(self) -> tuple[str, str, int]:
+        """(commit, path, 0-indexed line after it) of the primary answer."""
         step = self.trace.last_edit
-        return step.commit if step else self.trace.bic
+        if step:
+            return step.commit, step.path, step.line
+        if self.trace.status == "introduced":
+            return self.trace.bic, self.trace.bic_path, self.trace.bic_line
+        return "", "", -1
+
+    @property
+    def bic(self) -> str:
+        """The last real edit ("" if the trace stopped before finding one)."""
+        return self.bic_location[0]
+
+    @property
+    def first_appeared(self) -> str:
+        """The commit that introduced the line ("" if the trace stopped early)."""
+        return self.trace.bic
 
     @property
     def blame_kind(self) -> str:
@@ -563,13 +780,16 @@ class Row:
 
 
 def analyse(repo: Repo, fixes: Iterable[Fix], tracker: Tracker, max_depth: int,
-            max_fixes: int | None = None, log: bool = True
+            max_fixes: int | None = None, log: bool = True,
+            failures: list[str] | None = None
             ) -> tuple[list[Fix], list[Row], dict[str, int]]:
     """Trace the buggy lines of each fix until `max_fixes` fixes had some.
 
     A fix that only adds lines (or only changes comments, imports or braces)
     has nothing to trace. It is counted in "fixes_without_traceable_lines"
-    and does not count towards `max_fixes`.
+    and does not count towards `max_fixes`. A fix that fails (a git error,
+    or LHDiff failing on one version) is counted in "fixes_failed", described
+    in `failures`, and skipped, so one bad commit does not stop the run.
     """
     rows: list[Row] = []
     analysed: list[Fix] = []
@@ -578,128 +798,172 @@ def analyse(repo: Repo, fixes: Iterable[Fix], tracker: Tracker, max_depth: int,
         if max_fixes is not None and len(analysed) >= max_fixes:
             break
         counts["fix_commits_scanned"] += 1
-        work = [(old, new, lines) for old, new in fix.files
-                if (lines := buggy_lines(repo, fix, old, new))]
-        if not work:
+        try:
+            fix_rows = fix_lines(repo, fix, tracker, max_depth)
+        except Exception as error:  # skip this fix, keep the rest of the run
+            counts["fixes_failed"] += 1
+            message = f"{fix.commit}: {type(error).__name__}: {error}"
+            if failures is not None:
+                failures.append(message)
+            if log:
+                print(f"szz.py: skipped fix {message}", file=sys.stderr, flush=True)
+            continue
+        if not fix_rows:
             counts["fixes_without_traceable_lines"] += 1
             continue
         analysed.append(fix)
-        fix_rows = 0
-        for old_path, new_path, lines in work:
-            traces = trace_lines(tracker, fix.parent, old_path, [n for n, _ in lines], max_depth)
-            blames = blame_lines(repo, fix.parent, old_path)
-            for line, text in lines:
-                rows.append(Row(fix.commit, fix.subject, old_path, line + 1, text.strip(),
-                                traces[line], blames[line]))
-                fix_rows += 1
+        rows += fix_rows
         if log:
-            print(f"[{len(analysed)}] {fix.commit[:10]} {fix.subject[:60]!r}: {fix_rows} lines "
-                  f"(lhdiff runs {tracker.calls}, cache hits {tracker.hits})", flush=True)
+            print(f"[{len(analysed)}] {fix.commit[:10]} {fix.subject[:60]!r}: {len(fix_rows)} "
+                  f"lines (lhdiff runs {tracker.calls}, cache hits {tracker.hits})", flush=True)
     counts["fixes_analysed"] = len(analysed)
     return analysed, rows, dict(counts)
+
+
+def fix_lines(repo: Repo, fix: Fix, tracker: Tracker, max_depth: int) -> list[Row]:
+    """The traced and blamed buggy lines of one fix ([] if it has none)."""
+    rows: list[Row] = []
+    for old_path, new_path in fix.files:
+        lines = buggy_lines(repo, fix, old_path, new_path)
+        if not lines:
+            continue
+        traces = trace_lines(tracker, fix.parent, old_path, [n for n, _ in lines], max_depth)
+        blames = blame_lines(repo, fix.parent, old_path)
+        for line, text in lines:
+            rows.append(Row(fix.commit, fix.subject, old_path, line + 1, text.strip(),
+                            traces[line], blames[line]))
+    return rows
 
 
 def short(commit: str) -> str:
     return commit[:10]
 
 
-LINE_FIELDS = ["fix", "fix_subject", "file", "line", "text", "lhdiff_bic", "lhdiff_status",
-               "lhdiff_steps", "lhdiff_last_edit", "blame_bic", "agree", "agree_last_edit",
-               "blame_kind", "changes"]
+LINE_FIELDS = ["fix", "fix_subject", "file", "line", "text", "bic", "bic_first_appeared",
+               "blame_bic", "agree", "agree_first_appeared", "blame_kind", "trace_status",
+               "trace_steps", "changes"]
 
 
 def line_record(row: Row) -> dict[str, object]:
     return {
         "fix": row.fix, "fix_subject": row.fix_subject, "file": row.file, "line": row.line,
-        "text": row.text, "lhdiff_bic": row.trace.bic, "lhdiff_status": row.trace.status,
-        "lhdiff_steps": len(row.trace.steps) + (1 if row.trace.bic else 0),
-        "lhdiff_last_edit": row.last_edit, "blame_bic": row.blame.commit,
-        "agree": row.trace.bic == row.blame.commit,
-        "agree_last_edit": row.last_edit == row.blame.commit,
-        "blame_kind": row.blame_kind,
+        "text": row.text, "bic": row.bic, "bic_first_appeared": row.first_appeared,
+        "blame_bic": row.blame.commit,
+        "agree": row.bic == row.blame.commit,
+        "agree_first_appeared": row.first_appeared == row.blame.commit,
+        "blame_kind": row.blame_kind, "trace_status": row.trace.status,
+        "trace_steps": len(row.trace.steps) + (1 if row.trace.bic else 0),
         "changes": " ".join(f"{short(s.commit)}:{s.kind}" for s in row.trace.steps
                             if s.kind != "same"),
     }
 
 
 def summarise(rows: list[Row], counts: dict[str, int]) -> dict[str, object]:
-    resolved = [r for r in rows if r.trace.status == "introduced"]
-    disagree = [r for r in resolved if r.trace.bic != r.blame.commit]
-    kinds = Counter(r.blame_kind for r in disagree)
-    cosmetic = [r for r in disagree if r.blame_kind in COSMETIC]
+    """The counts for summary.json. "agree", "disagree" and the cosmetic counts
+    use the primary answer (last real edit); "*_first_appeared" the secondary."""
+    resolved = [r for r in rows if r.bic]
+    disagree = [r for r in resolved if r.bic != r.blame.commit]
+    first = [r for r in rows if r.trace.status == "introduced"]
+    first_disagree = [r for r in first if r.first_appeared != r.blame.commit]
     return {
         **counts,
         "fixes_with_lines": len({r.fix for r in rows}),
         "lines_traced": len(rows),
         "lines_resolved": len(resolved),
-        "unresolved_by_status": dict(Counter(r.trace.status for r in rows
-                                             if r.trace.status != "introduced")),
-        "bics_lhdiff": len({r.trace.bic for r in resolved}),
-        "bics_lhdiff_last_edit": len({r.last_edit for r in resolved}),
+        "lines_resolved_first_appeared": len(first),
+        "unresolved_by_status": dict(Counter(r.trace.status for r in rows if not r.bic)),
+        "bics": len({r.bic for r in resolved}),
+        "bics_first_appeared": len({r.first_appeared for r in first}),
         "bics_blame": len({r.blame.commit for r in rows}),
-        "agree": sum(r.trace.bic == r.blame.commit for r in resolved),
-        "agree_last_edit": sum(r.last_edit == r.blame.commit for r in resolved),
+        "agree": len(resolved) - len(disagree),
         "disagree": len(disagree),
-        "disagree_by_blame_kind": dict(kinds),
-        "blame_stopped_at_cosmetic_change": len(cosmetic),
-        "mean_steps": (round(sum(len(r.trace.steps) + 1 for r in resolved) / len(resolved), 2)
-                       if resolved else 0),
-        "max_steps": max((len(r.trace.steps) + 1 for r in resolved), default=0),
+        "disagree_by_blame_kind": dict(Counter(r.blame_kind for r in disagree)),
+        "blame_stopped_at_cosmetic_change": sum(r.blame_kind in COSMETIC for r in disagree),
+        "agree_first_appeared": len(first) - len(first_disagree),
+        "disagree_first_appeared": len(first_disagree),
+        "disagree_first_appeared_by_blame_kind": dict(Counter(r.blame_kind
+                                                              for r in first_disagree)),
+        "mean_steps": (round(sum(len(r.trace.steps) + 1 for r in first) / len(first), 2)
+                       if first else 0),
+        "max_steps": max((len(r.trace.steps) + 1 for r in first), default=0),
     }
 
 
 MANUAL_FIELDS = ["fix_hash", "fix_message", "file", "line", "line_text", "lhdiff_bic",
-                 "blame_bic", "lhdiff_bic_diff", "blame_bic_diff", "claude_assessment",
-                 "claude_reason", "human_verdict", "notes"]
+                 "lhdiff_first_appeared", "blame_bic", "lhdiff_bic_diff", "blame_bic_diff",
+                 "claude_assessment", "claude_reason", "human_verdict", "notes"]
 KEPT_FIELDS = ("claude_assessment", "claude_reason", "human_verdict", "notes")
+Key = tuple[str, str, str]  # (fix hash, file, 1-indexed line)
 
 
-def write_manual_check(repo: Repo, rows: list[Row], path: Path, size: int, seed: int) -> None:
-    """A seeded random sample of rows for checking by hand.
+def manual_record(repo: Repo, row: Row) -> dict[str, str]:
+    commit, path, line = row.bic_location
+    return {
+        "fix_hash": row.fix, "fix_message": row.fix_subject, "file": row.file,
+        "line": str(row.line), "line_text": row.text, "lhdiff_bic": row.bic,
+        "lhdiff_first_appeared": row.first_appeared, "blame_bic": row.blame.commit,
+        "lhdiff_bic_diff": diff_snippet(repo, commit, path, line),
+        "blame_bic_diff": diff_snippet(repo, row.blame.commit, row.blame.path, row.blame.line),
+    }
 
-    Assessments and verdicts already in `path` are kept for rows that are
-    sampled again, so a rerun never erases the group's work.
+
+def write_manual_check(repo: Repo, rows: list[Row], path: Path, size: int, seed: int,
+                       resample: bool = False) -> tuple[int, int]:
+    """Write the sample of rows to check by hand. Returns (rows kept, rows drawn).
+
+    The sample is frozen: once `path` exists, a rerun keeps exactly its rows
+    (recomputing their LHDiff and blame columns when the run still has them,
+    else leaving them as they were), whatever the other settings. With
+    `resample`, a new seeded sample is drawn, and every old row that has a
+    human_verdict is kept as well. The hand-written columns (KEPT_FIELDS)
+    are never overwritten.
     """
-    previous: dict[tuple[str, str, str], dict[str, str]] = {}
+    previous: list[dict[str, str]] = []
     if path.exists():
         with path.open(newline="", encoding="utf-8") as handle:
-            for old in csv.DictReader(handle):
-                previous[(old["fix_hash"], old["file"], old["line"])] = old
-    sample = random.Random(seed).sample(rows, min(size, len(rows)))
+            previous = list(csv.DictReader(handle))
+    by_key = {(r.fix, r.file, str(r.line)): r for r in rows}
+
+    def key(record: dict[str, str]) -> Key:
+        return record.get("fix_hash", ""), record.get("file", ""), record.get("line", "")
+
+    if previous and not resample:
+        keys = [key(old) for old in previous]
+        drawn = 0
+    else:
+        sample = random.Random(seed).sample(rows, min(size, len(rows)))
+        keys = [(r.fix, r.file, str(r.line)) for r in sample]
+        drawn = len(keys)
+        keys += [key(old) for old in previous
+                 if old.get("human_verdict", "").strip() and key(old) not in keys]
+    old_by_key = {key(old): old for old in previous}
     with path.open("w", newline="", encoding="utf-8") as handle:
-        writer = csv.DictWriter(handle, fieldnames=MANUAL_FIELDS, lineterminator="\n")
+        writer = csv.DictWriter(handle, fieldnames=MANUAL_FIELDS, lineterminator="\n",
+                                extrasaction="ignore")
         writer.writeheader()
-        for row in sample:
-            record = {
-                "fix_hash": row.fix, "fix_message": row.fix_subject, "file": row.file,
-                "line": str(row.line), "line_text": row.text, "lhdiff_bic": row.trace.bic,
-                "blame_bic": row.blame.commit,
-                "lhdiff_bic_diff": diff_snippet(repo, row.trace.bic, row.trace.bic_path,
-                                                row.trace.bic_line),
-                "blame_bic_diff": diff_snippet(repo, row.blame.commit, row.blame.path,
-                                               row.blame.line),
-            }
-            kept = previous.get((row.fix, row.file, str(row.line)), {})
+        for k in keys:
+            old = old_by_key.get(k, {})
+            row = by_key.get(k)
+            record = manual_record(repo, row) if row else {f: old.get(f, "") for f in MANUAL_FIELDS}
             for name in KEPT_FIELDS:
-                record[name] = kept.get(name, "")
+                record[name] = old.get(name, "")
             writer.writerow(record)
+    return len(keys) - drawn, drawn
 
 
 def examples(repo: Repo, rows: list[Row], limit: int = 10) -> list[dict[str, str]]:
     """Disagreements where blame stopped at a cosmetic change and LHDiff went on."""
     out = []
     for row in rows:
-        if row.trace.status != "introduced" or row.trace.bic == row.blame.commit:
+        if not row.bic or row.bic == row.blame.commit or row.blame_kind not in COSMETIC:
             continue
-        if row.blame_kind not in COSMETIC:
-            continue
+        commit, path, line = row.bic_location
         out.append({"fix": row.fix, "file": row.file, "line": str(row.line), "text": row.text,
                     "blame_bic": row.blame.commit, "blame_kind": row.blame_kind,
-                    "lhdiff_bic": row.trace.bic, "lhdiff_last_edit": row.last_edit,
+                    "bic": row.bic, "bic_first_appeared": row.first_appeared,
                     "blame_diff": diff_snippet(repo, row.blame.commit, row.blame.path,
                                                row.blame.line),
-                    "lhdiff_diff": diff_snippet(repo, row.trace.bic, row.trace.bic_path,
-                                                row.trace.bic_line)})
+                    "bic_diff": diff_snippet(repo, commit, path, line)})
         if len(out) >= limit:
             break
     return out
@@ -722,6 +986,9 @@ def main(argv: list[str] | None = None) -> int:
                         help="on-disk LHDiff cache (default: .szz-cache next to the repo)")
     parser.add_argument("--sample", type=int, default=25, help="rows in manual_check.csv")
     parser.add_argument("--seed", type=int, default=3110)
+    parser.add_argument("--resample", action="store_true",
+                        help="draw a new manual_check.csv sample (rows with a human_verdict "
+                             "are kept); without it an existing sample is kept as it is")
     args = parser.parse_args(argv)
 
     try:
@@ -733,10 +1000,11 @@ def main(argv: list[str] | None = None) -> int:
     issue_re = re.compile(args.issue_pattern) if args.issue_pattern else None
     cache_dir = args.cache_dir or args.repo.resolve().parent / ".szz-cache"
     tracker = Tracker(repo, cache_dir, args.max_file_lines)
+    failures: list[str] = []
     start = time.perf_counter()
     try:
         fixes, rows, counts = analyse(repo, find_fixes(repo, head, issue_re), tracker,
-                                      args.max_depth, args.max_fixes)
+                                      args.max_depth, args.max_fixes, failures=failures)
         args.out.mkdir(parents=True, exist_ok=True)
         with (args.out / "lines.csv").open("w", newline="", encoding="utf-8") as handle:
             writer = csv.DictWriter(handle, fieldnames=LINE_FIELDS, lineterminator="\n")
@@ -744,18 +1012,25 @@ def main(argv: list[str] | None = None) -> int:
             writer.writerows(line_record(row) for row in rows)
         with (args.out / "fixes.csv").open("w", newline="", encoding="utf-8") as handle:
             table = csv.writer(handle, lineterminator="\n")
-            table.writerow(["fix", "subject", "files", "lines", "lhdiff_bics", "blame_bics",
-                             "lines_agreeing"])
+            table.writerow(["fix", "subject", "files", "lines", "bics", "bics_first_appeared",
+                            "blame_bics", "lines_agreeing"])
             for fix in fixes:
                 mine = [r for r in rows if r.fix == fix.commit]
                 table.writerow([fix.commit, fix.subject, " ".join(new for _, new in fix.files),
-                                 len(mine), " ".join(sorted({short(r.trace.bic) for r in mine
-                                                              if r.trace.bic})),
-                                 " ".join(sorted({short(r.blame.commit) for r in mine})),
-                                 sum(r.trace.bic == r.blame.commit for r in mine)])
-        write_manual_check(repo, rows, args.out / "manual_check.csv", args.sample, args.seed)
+                                len(mine),
+                                " ".join(sorted({short(r.bic) for r in mine if r.bic})),
+                                " ".join(sorted({short(r.first_appeared) for r in mine
+                                                 if r.first_appeared})),
+                                " ".join(sorted({short(r.blame.commit) for r in mine})),
+                                sum(r.bic == r.blame.commit for r in mine)])
+        kept, drawn = write_manual_check(repo, rows, args.out / "manual_check.csv", args.sample,
+                                         args.seed, args.resample)
         summary = summarise(rows, counts)
+        summary["failures"] = failures
         summary["examples"] = examples(repo, rows)
+    except GitError as error:
+        print(f"szz.py: {error}", file=sys.stderr)
+        return 2
     finally:
         tracker.close()
     elapsed = time.perf_counter() - start
@@ -764,18 +1039,21 @@ def main(argv: list[str] | None = None) -> int:
         "max_depth": args.max_depth, "max_file_lines": args.max_file_lines,
         "issue_pattern": args.issue_pattern, "lhdiff_backend": tracker.backend,
         "lhdiff_threshold": lhdiff.DEFAULT_THRESHOLD, "sample": args.sample, "seed": args.seed,
+        "history": "first parent; lines a merge took from another parent are followed there",
     }
     summary["runtime"] = {"seconds": round(elapsed, 1), "lhdiff_runs": tracker.calls,
                           "lhdiff_seconds": round(tracker.seconds, 1),
                           "cache_hits": tracker.hits}
     (args.out / "summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
-    for key in ("fix_commits_scanned", "fixes_without_traceable_lines", "fixes_analysed", "lines_traced", "lines_resolved",
-                "bics_lhdiff", "bics_blame", "agree", "agree_last_edit", "disagree",
-                "blame_stopped_at_cosmetic_change"):
-        print(f"{key}: {summary.get(key, 0)}")
+    for name in ("fix_commits_scanned", "fixes_without_traceable_lines", "fixes_failed",
+                 "fixes_analysed", "lines_traced", "lines_resolved", "bics", "bics_blame",
+                 "agree", "disagree", "blame_stopped_at_cosmetic_change",
+                 "agree_first_appeared"):
+        print(f"{name}: {summary.get(name, 0)}")
     print(f"runtime: {elapsed:.1f} s ({tracker.calls} LHDiff runs, {tracker.hits} cache hits)")
+    print(f"manual_check.csv: {kept} rows kept, {drawn} newly drawn")
     print(f"Wrote {args.out}/lines.csv, fixes.csv, summary.json, manual_check.csv")
-    return 0
+    return 1 if failures else 0
 
 
 if __name__ == "__main__":

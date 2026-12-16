@@ -350,8 +350,9 @@ score_mapping(expected, predicted) -> Score
     # expected: EvalPair.expected (0-indexed old -> acceptable new lines,
     # empty set = deleted); predicted: lhdiff.run()'s mapping
 score_dataset(root, threshold=0.45, backend="auto", errors=None) -> dict[str, Score]
-    # "<xml path>:v<N>" -> Score for every version >= 2 under root. A file
-    # that fails to load or run is skipped and described in `errors`.
+    # "<xml path>:v<N>" -> Score for every version >= 2 under root. With an
+    # `errors` list, a file that fails to load or run is skipped and described
+    # there; without one, the error is raised.
 ```
 
 `python3 scorer.py DATASET...` prints one CSV row per test version and a
@@ -360,7 +361,11 @@ TOTAL row, and exits with status 1 if a file was skipped.
 `scripts/evaluate.py` imports `score_mapping` and adds the plain-diff
 baseline, crash handling per file (a crashed version's lines count as
 incorrect, "missing"), summary tables per dataset and per change type, and
-`results/evaluation.csv` and `results/summary.json`. A line counts as correct
+`results/evaluation.csv` and `results/summary.json`. It runs LHDiff with
+`backend="difflib"` (`TOOL_BACKEND`, pinned so results don't depend on
+whether the machine has GNU diff, and match `scripts/make_report_figures.py`)
+and exits with status 1 if any file failed, since the totals then leave it
+out. A line counts as correct
 if any predicted new line equals `NEW` or an `ALT`, or if both prediction and
 ground truth are -1. VERSION 1 is never scored.
 
@@ -439,9 +444,11 @@ is_fix(message, issue_re=None) -> bool
     # cosmetic phrases in NOT_FIX_RE ("fix typo", "fix javadoc", ...) are removed
 is_traceable(text) -> bool        # False: blank, comment, brace-only, import, package
 is_main_source(path) -> bool      # a .java file under src/main/
-change_kind(old, new, split=False) -> str
+change_kind(old, new, split=False, renames=frozenset()) -> str
     # "same" | "whitespace" | "final" | "rename" | "split" | "modified";
     # all but "modified" are in COSMETIC
+consistent_renames(old_lines, new_lines, old_of) -> frozenset[tuple[str, str]]
+    # identifier swaps one file change makes on 2+ lines, never conflicting
 
 Repo(path)                        # git command-line wrapper
 find_fixes(repo, rev="HEAD", issue_re=None, max_fixes=None) -> Iterator[Fix]
@@ -452,26 +459,56 @@ Tracker(repo, cache_dir, max_file_lines, backend="difflib")
     .line_map(old_blob, new_blob) -> LineMap   # lhdiff.run, inverted, cached
 trace_lines(tracker, start, path, lines, max_depth) -> dict[int, Trace]
 blame_lines(repo, commit, path) -> list[Blame]  # plain `git blame`, per line
-analyse(repo, fixes, tracker, max_depth, max_fixes=None, log=True)
+analyse(repo, fixes, tracker, max_depth, max_fixes=None, log=True, failures=None)
     -> (analysed fixes, rows, counts)
+write_manual_check(repo, rows, path, size, seed, resample=False) -> (kept, drawn)
 ```
 
-`trace_lines` walks `git log --follow` from `start`. At each commit C it runs
-LHDiff on (file at C's first parent, file at C) and inverts the mapping. A line
-that no older line maps to was introduced by C (`Trace.bic`). Otherwise the
-step is recorded with its `change_kind`, and the walk goes on to the older line.
+**Answers.** `Row.bic` is the primary answer: the line's last real edit,
+meaning the newest step whose kind is `modified`, or the commit where the line
+first appeared if it never changed. `Row.first_appeared` (`Trace.bic`) is the
+secondary answer. `agree`, `disagree` and the cosmetic counts in
+`summary.json` use the primary answer; the `*_first_appeared` keys use the
+secondary one.
 
-`Trace.status` is `introduced` when a BIC was found. Otherwise it is
+**History.** `trace_lines` walks `git log --follow --first-parent` from
+`start`, so consecutive entries are consecutive versions of the file. At each
+commit C it runs LHDiff on (file at C's first parent, file at C) and inverts
+the mapping. A line that no older line maps to was introduced by C.
+Otherwise the step is recorded with its `change_kind`, and the walk goes on
+to the older line. At a merge, a line that another parent already had
+(unchanged, or at all when the first parent lacks it) is followed into that
+parent's history, recursively.
+
+**Renames.** A word swap counts as a cosmetic `rename` only if the same
+old -> new swap happens on at least one other matched line of the same file
+change, and the old word is never swapped for anything else there. A swapped
+word followed by `(` (a method call or declaration, such as `Math.min` ->
+`Math.max`) is never a rename.
+
+**Line numbers.** Blobs are passed to LHDiff with any lone CR replaced by a
+space (`git_numbered`), so the tracker numbers lines the way git does (LF
+only). Otherwise a stray CR would shift every later line.
+
+`Trace.status` is `introduced` when the origin was found. Otherwise it is
 `depth-limit` (more than `max_depth` steps), `too-large` (a version longer
 than `max_file_lines`), `lost-at-gap` (the line vanished between two
-consecutive `--follow` entries, usually because of a merge) or `history-end`.
-`Trace.last_edit` is the newest step whose kind is `modified`, that is, the
-last non-cosmetic change. `Row.last_edit` falls back to the BIC when there
-is no such step.
+consecutive history entries) or `history-end`.
 
+**Robustness.** A fix that raises (a git error, or LHDiff failing on one
+version) is skipped and counted in `fixes_failed`, with the message in
+`summary.json`'s `failures`; the run goes on and exits with status 1.
 LHDiff runs with `backend="difflib"` and the default threshold. Results are
-cached in memory and in `<cache_dir>/<hash of the tracker's source>/`, so a
-change to the tracker invalidates the cache.
+cached in memory and in `<cache_dir>/<hash of the tracker's source>-<backend>/`,
+so a change to the tracker or the backend invalidates the cache. Entries are
+written atomically (temp file, then `os.replace`), and a damaged entry is
+treated as a miss and recomputed.
+
+**Manual check.** `manual_check.csv` is frozen once written: a rerun keeps its
+rows, recomputing their LHDiff and blame columns, unless `--resample` is
+passed. Rows with a `human_verdict` are kept even then, and the hand-written
+columns (`claude_assessment`, `claude_reason`, `human_verdict`, `notes`) are
+never overwritten.
 
 ## Open questions for the group
 

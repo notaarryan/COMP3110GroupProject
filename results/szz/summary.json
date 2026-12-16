@@ -4,41 +4,40 @@
   "fixes_analysed": 50,
   "fixes_with_lines": 50,
   "lines_traced": 529,
-  "lines_resolved": 509,
+  "lines_resolved": 512,
+  "lines_resolved_first_appeared": 509,
   "unresolved_by_status": {
-    "depth-limit": 20
+    "depth-limit": 17
   },
-  "bics_lhdiff": 86,
-  "bics_lhdiff_last_edit": 114,
+  "bics": 120,
+  "bics_first_appeared": 86,
   "bics_blame": 102,
-  "agree": 178,
-  "agree_last_edit": 253,
-  "disagree": 331,
+  "agree": 276,
+  "disagree": 236,
   "disagree_by_blame_kind": {
-    "modified": 75,
-    "rename": 39,
     "same": 169,
+    "rename": 19,
     "whitespace": 24,
     "final": 4,
     "split": 7,
     "not-in-trace": 13
   },
-  "blame_stopped_at_cosmetic_change": 243,
-  "mean_steps": 80.76,
-  "max_steps": 297,
+  "blame_stopped_at_cosmetic_change": 223,
+  "agree_first_appeared": 178,
+  "disagree_first_appeared": 331,
+  "disagree_first_appeared_by_blame_kind": {
+    "modified": 95,
+    "same": 169,
+    "rename": 19,
+    "whitespace": 24,
+    "final": 4,
+    "split": 7,
+    "not-in-trace": 13
+  },
+  "mean_steps": 80.08,
+  "max_steps": 295,
+  "failures": [],
   "examples": [
-    {
-      "fix": "a5e539db7869b7e985eed6e0cdd09883d11569f5",
-      "file": "src/main/java/org/apache/commons/lang3/ClassUtils.java",
-      "line": "1821",
-      "text": "private static String toCleanName(final String className) {",
-      "blame_bic": "5713c6c42e43977df17a7a6c0d39a8ff4f4540b6",
-      "blame_kind": "rename",
-      "lhdiff_bic": "39c9476337d69f34cb1ace57067f0d2a009785a6",
-      "lhdiff_last_edit": "72c7bbe974fa00a5915284b9faa66a34da780079",
-      "blame_diff": "  +     * @see <a href=\"https://docs.oracle.com/javase/specs/jls/se25/html/jls-13.html#jls-13.1\">JLS: The Form of a Binary</a>\n        */\n  -    private static String toCanonicalName(final String className) {\n>>+    private static String toCleanName(final String className) {\n           String canonicalName = StringUtils.deleteWhitespace(className);\n           Objects.requireNonNull(canonicalName, \"className\");\n  +        if (canonicalName.isEmpty()) {",
-      "lhdiff_diff": "  +                         Thread.currentThread().getContextClassLoader(), className, initialize );\n  +    }\n  +\n>>+    private static String toProperClassName( String className )\n  +    {\n  +        className = StringUtils.deleteWhitespace( className );\n  +        if( className == null )"
-    },
     {
       "fix": "dcd9349915afdf047380c96a52323b53d33f2473",
       "file": "src/main/java/org/apache/commons/lang3/reflect/MethodUtils.java",
@@ -46,10 +45,10 @@
       "text": "final List<Method> methods = Stream.of(cls.getDeclaredMethods())",
       "blame_bic": "dc83c2820b96095f63d233475037ca7a9da2839f",
       "blame_kind": "same",
-      "lhdiff_bic": "5fef9575646f6583fd2d9ee01368b3deefe6ce82",
-      "lhdiff_last_edit": "fb6a7e7788b976dc53f6b2ff1e0bdb9f467d4987",
+      "bic": "627a699bd0525fc1018887748c5d6b71047c1d62",
+      "bic_first_appeared": "5fef9575646f6583fd2d9ee01368b3deefe6ce82",
       "blame_diff": "  +        Objects.requireNonNull(cls, \"cls\");\n  +        Validate.notEmpty(methodName, \"methodName\");\n  +\n>>+        final List<Method> methods = Stream.of(cls.getDeclaredMethods())\n  +                .filter(method -> method.getName().equals(methodName))\n  +                .collect(Collectors.toList());\n  +",
-      "lhdiff_diff": "  +    \tValidate.notEmpty(methodName, \"Null or blank methodName not allowed.\");\n  +    \t\n  +    \t// Address methods in superclasses\n>>+    \tMethod[] methodArray = cls.getDeclaredMethods();\n  +    \tList<Class<?>> superclassList = ClassUtils.getAllSuperclasses(cls);\n  +    \tfor (Class<?> klass: superclassList) {\n  +    \t\tmethodArray = ArrayUtils.addAll(methodArray, klass.getDeclaredMethods());"
+      "bic_diff": "           Validate.notEmpty(methodName, \"methodName\");\n   \n  -        final List<Method> methods = Arrays.stream(cls.getDeclaredMethods())\n>>+        final List<Method> methods = Stream.of(cls.getDeclaredMethods())\n                   .filter(method -> method.getName().equals(methodName))\n                   .collect(toList());\n   "
     },
     {
       "fix": "dcd9349915afdf047380c96a52323b53d33f2473",
@@ -58,10 +57,10 @@
       "text": ".filter(method -> method.getName().equals(methodName))",
       "blame_bic": "dc83c2820b96095f63d233475037ca7a9da2839f",
       "blame_kind": "same",
-      "lhdiff_bic": "fb6a7e7788b976dc53f6b2ff1e0bdb9f467d4987",
-      "lhdiff_last_edit": "fb6a7e7788b976dc53f6b2ff1e0bdb9f467d4987",
+      "bic": "fb6a7e7788b976dc53f6b2ff1e0bdb9f467d4987",
+      "bic_first_appeared": "fb6a7e7788b976dc53f6b2ff1e0bdb9f467d4987",
       "blame_diff": "  +        Validate.notEmpty(methodName, \"methodName\");\n  +\n  +        final List<Method> methods = Stream.of(cls.getDeclaredMethods())\n>>+                .filter(method -> method.getName().equals(methodName))\n  +                .collect(Collectors.toList());\n  +\n  +        ClassUtils.getAllSuperclasses(cls).stream()",
-      "lhdiff_diff": "  -            methodArray = ArrayUtils.addAll(methodArray, klass.getDeclaredMethods());\n  -        }\n  +        final List<Method> methods = Arrays.stream(cls.getDeclaredMethods())\n>>+                .filter(method -> method.getName().equals(methodName))\n  +                .collect(toList());\n  +\n  +        ClassUtils.getAllSuperclasses(cls).stream()"
+      "bic_diff": "  -            methodArray = ArrayUtils.addAll(methodArray, klass.getDeclaredMethods());\n  -        }\n  +        final List<Method> methods = Arrays.stream(cls.getDeclaredMethods())\n>>+                .filter(method -> method.getName().equals(methodName))\n  +                .collect(toList());\n  +\n  +        ClassUtils.getAllSuperclasses(cls).stream()"
     },
     {
       "fix": "dcd9349915afdf047380c96a52323b53d33f2473",
@@ -70,10 +69,10 @@
       "text": ".collect(Collectors.toList());",
       "blame_bic": "dc83c2820b96095f63d233475037ca7a9da2839f",
       "blame_kind": "same",
-      "lhdiff_bic": "fb6a7e7788b976dc53f6b2ff1e0bdb9f467d4987",
-      "lhdiff_last_edit": "cec7857a0e35fe605abda09de78df53099c3207f",
+      "bic": "cec7857a0e35fe605abda09de78df53099c3207f",
+      "bic_first_appeared": "fb6a7e7788b976dc53f6b2ff1e0bdb9f467d4987",
       "blame_diff": "  +\n  +        final List<Method> methods = Stream.of(cls.getDeclaredMethods())\n  +                .filter(method -> method.getName().equals(methodName))\n>>+                .collect(Collectors.toList());\n  +\n  +        ClassUtils.getAllSuperclasses(cls).stream()\n  +                .map(Class::getDeclaredMethods)",
-      "lhdiff_diff": "  -        }\n  +        final List<Method> methods = Arrays.stream(cls.getDeclaredMethods())\n  +                .filter(method -> method.getName().equals(methodName))\n>>+                .collect(toList());\n  +\n  +        ClassUtils.getAllSuperclasses(cls).stream()\n  +                .map(Class::getDeclaredMethods)"
+      "bic_diff": "           final List<Method> methods = Stream.of(cls.getDeclaredMethods())\n                   .filter(method -> method.getName().equals(methodName))\n  -                .collect(toList());\n>>+                .collect(Collectors.toList());\n   \n           ClassUtils.getAllSuperclasses(cls).stream()\n                   .map(Class::getDeclaredMethods)"
     },
     {
       "fix": "dcd9349915afdf047380c96a52323b53d33f2473",
@@ -82,10 +81,10 @@
       "text": ".map(Class::getDeclaredMethods)",
       "blame_bic": "dc83c2820b96095f63d233475037ca7a9da2839f",
       "blame_kind": "same",
-      "lhdiff_bic": "fb6a7e7788b976dc53f6b2ff1e0bdb9f467d4987",
-      "lhdiff_last_edit": "fb6a7e7788b976dc53f6b2ff1e0bdb9f467d4987",
+      "bic": "fb6a7e7788b976dc53f6b2ff1e0bdb9f467d4987",
+      "bic_first_appeared": "fb6a7e7788b976dc53f6b2ff1e0bdb9f467d4987",
       "blame_diff": "  +                .collect(Collectors.toList());\n  +\n  +        ClassUtils.getAllSuperclasses(cls).stream()\n>>+                .map(Class::getDeclaredMethods)\n  +                .flatMap(Stream::of)\n  +                .filter(method -> method.getName().equals(methodName))\n  +                .forEach(methods::add);",
-      "lhdiff_diff": "  +                .collect(toList());\n  +\n  +        ClassUtils.getAllSuperclasses(cls).stream()\n>>+                .map(Class::getDeclaredMethods)\n  +                .flatMap(Arrays::stream)\n  +                .filter(method -> method.getName().equals(methodName))\n  +                .forEach(methods::add);"
+      "bic_diff": "  +                .collect(toList());\n  +\n  +        ClassUtils.getAllSuperclasses(cls).stream()\n>>+                .map(Class::getDeclaredMethods)\n  +                .flatMap(Arrays::stream)\n  +                .filter(method -> method.getName().equals(methodName))\n  +                .forEach(methods::add);"
     },
     {
       "fix": "dcd9349915afdf047380c96a52323b53d33f2473",
@@ -94,10 +93,10 @@
       "text": ".flatMap(Stream::of)",
       "blame_bic": "dc83c2820b96095f63d233475037ca7a9da2839f",
       "blame_kind": "same",
-      "lhdiff_bic": "fb6a7e7788b976dc53f6b2ff1e0bdb9f467d4987",
-      "lhdiff_last_edit": "fb6a7e7788b976dc53f6b2ff1e0bdb9f467d4987",
+      "bic": "627a699bd0525fc1018887748c5d6b71047c1d62",
+      "bic_first_appeared": "fb6a7e7788b976dc53f6b2ff1e0bdb9f467d4987",
       "blame_diff": "  +\n  +        ClassUtils.getAllSuperclasses(cls).stream()\n  +                .map(Class::getDeclaredMethods)\n>>+                .flatMap(Stream::of)\n  +                .filter(method -> method.getName().equals(methodName))\n  +                .forEach(methods::add);\n  +",
-      "lhdiff_diff": "  +\n  +        ClassUtils.getAllSuperclasses(cls).stream()\n  +                .map(Class::getDeclaredMethods)\n>>+                .flatMap(Arrays::stream)\n  +                .filter(method -> method.getName().equals(methodName))\n  +                .forEach(methods::add);\n   "
+      "bic_diff": "           ClassUtils.getAllSuperclasses(cls).stream()\n                   .map(Class::getDeclaredMethods)\n  -                .flatMap(Arrays::stream)\n>>+                .flatMap(Stream::of)\n                   .filter(method -> method.getName().equals(methodName))\n                   .forEach(methods::add);\n   "
     },
     {
       "fix": "dcd9349915afdf047380c96a52323b53d33f2473",
@@ -106,10 +105,10 @@
       "text": ".filter(method -> method.getName().equals(methodName))",
       "blame_bic": "dc83c2820b96095f63d233475037ca7a9da2839f",
       "blame_kind": "same",
-      "lhdiff_bic": "5fef9575646f6583fd2d9ee01368b3deefe6ce82",
-      "lhdiff_last_edit": "fb6a7e7788b976dc53f6b2ff1e0bdb9f467d4987",
+      "bic": "fb6a7e7788b976dc53f6b2ff1e0bdb9f467d4987",
+      "bic_first_appeared": "5fef9575646f6583fd2d9ee01368b3deefe6ce82",
       "blame_diff": "  +        ClassUtils.getAllSuperclasses(cls).stream()\n  +                .map(Class::getDeclaredMethods)\n  +                .flatMap(Stream::of)\n>>+                .filter(method -> method.getName().equals(methodName))\n  +                .forEach(methods::add);\n  +\n  +        for (final Method method : methods) {",
-      "lhdiff_diff": "  +    \t\tif (methodName.equals(method.getName()) && \n  +    \t\t\t\tArrayUtils.isEquals(parameterTypes, method.getParameterTypes())) {\n  +    \t\t\treturn method;\n>>+    \t\t} else if (methodName.equals(method.getName()) &&  \n  +    \t\t\t\tClassUtils.isAssignable(parameterTypes, method.getParameterTypes(), true)) {\n  +    \t\t\tif (inexactMatch == null) {\n  +    \t\t\t\tinexactMatch = method;"
+      "bic_diff": "  +        ClassUtils.getAllSuperclasses(cls).stream()\n  +                .map(Class::getDeclaredMethods)\n  +                .flatMap(Arrays::stream)\n>>+                .filter(method -> method.getName().equals(methodName))\n  +                .forEach(methods::add);\n   \n  -        Method inexactMatch = null;"
     },
     {
       "fix": "dcd9349915afdf047380c96a52323b53d33f2473",
@@ -118,10 +117,10 @@
       "text": ".forEach(methods::add);",
       "blame_bic": "dc83c2820b96095f63d233475037ca7a9da2839f",
       "blame_kind": "same",
-      "lhdiff_bic": "5fef9575646f6583fd2d9ee01368b3deefe6ce82",
-      "lhdiff_last_edit": "fb6a7e7788b976dc53f6b2ff1e0bdb9f467d4987",
+      "bic": "fb6a7e7788b976dc53f6b2ff1e0bdb9f467d4987",
+      "bic_first_appeared": "5fef9575646f6583fd2d9ee01368b3deefe6ce82",
       "blame_diff": "  +                .map(Class::getDeclaredMethods)\n  +                .flatMap(Stream::of)\n  +                .filter(method -> method.getName().equals(methodName))\n>>+                .forEach(methods::add);\n  +\n  +        for (final Method method : methods) {\n  +            if (Arrays.deepEquals(method.getParameterTypes(), parameterTypes)) {",
-      "lhdiff_diff": "  +    \t\n  +    \tMethod inexactMatch = null;\n  +    \tfor (Method method: methodArray) {\n>>+    \t\tif (methodName.equals(method.getName()) && \n  +    \t\t\t\tArrayUtils.isEquals(parameterTypes, method.getParameterTypes())) {\n  +    \t\t\treturn method;\n  +    \t\t} else if (methodName.equals(method.getName()) &&  "
+      "bic_diff": "  +                .map(Class::getDeclaredMethods)\n  +                .flatMap(Arrays::stream)\n  +                .filter(method -> method.getName().equals(methodName))\n>>+                .forEach(methods::add);\n   \n  -        Method inexactMatch = null;\n  -        for (final Method method : methodArray) {"
     },
     {
       "fix": "dcd9349915afdf047380c96a52323b53d33f2473",
@@ -130,10 +129,10 @@
       "text": "for (final Method method : methods) {",
       "blame_bic": "dc83c2820b96095f63d233475037ca7a9da2839f",
       "blame_kind": "same",
-      "lhdiff_bic": "5fef9575646f6583fd2d9ee01368b3deefe6ce82",
-      "lhdiff_last_edit": "fb6a7e7788b976dc53f6b2ff1e0bdb9f467d4987",
+      "bic": "fb6a7e7788b976dc53f6b2ff1e0bdb9f467d4987",
+      "bic_first_appeared": "5fef9575646f6583fd2d9ee01368b3deefe6ce82",
       "blame_diff": "  +                .filter(method -> method.getName().equals(methodName))\n  +                .forEach(methods::add);\n  +\n>>+        for (final Method method : methods) {\n  +            if (Arrays.deepEquals(method.getParameterTypes(), parameterTypes)) {\n  +                return method;\n  +            }",
-      "lhdiff_diff": "  +    \t}\n  +    \t\n  +    \tMethod inexactMatch = null;\n>>+    \tfor (Method method: methodArray) {\n  +    \t\tif (methodName.equals(method.getName()) && \n  +    \t\t\t\tArrayUtils.isEquals(parameterTypes, method.getParameterTypes())) {\n  +    \t\t\treturn method;"
+      "bic_diff": "  -        for (final Method method : methodArray) {\n  -            if (methodName.equals(method.getName()) &&\n  -                    Objects.deepEquals(parameterTypes, method.getParameterTypes())) {\n>>+        for (Method method : methods) {\n  +            if (Arrays.deepEquals(method.getParameterTypes(), parameterTypes)) {\n                   return method;\n  -            } else if (methodName.equals(method.getName()) &&"
     },
     {
       "fix": "dcd9349915afdf047380c96a52323b53d33f2473",
@@ -142,10 +141,22 @@
       "text": "if (Arrays.deepEquals(method.getParameterTypes(), actualTypes)) {",
       "blame_bic": "651283fedbdd1fc59cc2e7cf8c14ca2b7dd691bf",
       "blame_kind": "rename",
-      "lhdiff_bic": "5fef9575646f6583fd2d9ee01368b3deefe6ce82",
-      "lhdiff_last_edit": "fb6a7e7788b976dc53f6b2ff1e0bdb9f467d4987",
+      "bic": "fb6a7e7788b976dc53f6b2ff1e0bdb9f467d4987",
+      "bic_first_appeared": "5fef9575646f6583fd2d9ee01368b3deefe6ce82",
       "blame_diff": "                   .forEach(methods::add);\n           for (final Method method : methods) {\n  -            if (Arrays.deepEquals(method.getParameterTypes(), parameterTypes)) {\n>>+            if (Arrays.deepEquals(method.getParameterTypes(), actualTypes)) {\n                   return method;\n               }\n           }",
-      "lhdiff_diff": "  +    \tMethod inexactMatch = null;\n  +    \tfor (Method method: methodArray) {\n  +    \t\tif (methodName.equals(method.getName()) && \n>>+    \t\t\t\tArrayUtils.isEquals(parameterTypes, method.getParameterTypes())) {\n  +    \t\t\treturn method;\n  +    \t\t} else if (methodName.equals(method.getName()) &&  \n  +    \t\t\t\tClassUtils.isAssignable(parameterTypes, method.getParameterTypes(), true)) {"
+      "bic_diff": "  -            if (methodName.equals(method.getName()) &&\n  -                    Objects.deepEquals(parameterTypes, method.getParameterTypes())) {\n  +        for (Method method : methods) {\n>>+            if (Arrays.deepEquals(method.getParameterTypes(), parameterTypes)) {\n                   return method;\n  -            } else if (methodName.equals(method.getName()) &&\n  -                    ClassUtils.isAssignable(parameterTypes, method.getParameterTypes(), true)) {"
+    },
+    {
+      "fix": "dcd9349915afdf047380c96a52323b53d33f2473",
+      "file": "src/main/java/org/apache/commons/lang3/reflect/MethodUtils.java",
+      "line": "456",
+      "text": "return method;",
+      "blame_bic": "dc83c2820b96095f63d233475037ca7a9da2839f",
+      "blame_kind": "same",
+      "bic": "5fef9575646f6583fd2d9ee01368b3deefe6ce82",
+      "bic_first_appeared": "5fef9575646f6583fd2d9ee01368b3deefe6ce82",
+      "blame_diff": "  +\n  +        for (final Method method : methods) {\n  +            if (Arrays.deepEquals(method.getParameterTypes(), parameterTypes)) {\n>>+                return method;\n  +            }\n  +        }\n  +",
+      "bic_diff": "  +    \tfor (Method method: methodArray) {\n  +    \t\tif (methodName.equals(method.getName()) && \n  +    \t\t\t\tArrayUtils.isEquals(parameterTypes, method.getParameterTypes())) {\n>>+    \t\t\treturn method;\n  +    \t\t} else if (methodName.equals(method.getName()) &&  \n  +    \t\t\t\tClassUtils.isAssignable(parameterTypes, method.getParameterTypes(), true)) {\n  +    \t\t\tif (inexactMatch == null) {"
     }
   ],
   "settings": {
@@ -158,12 +169,13 @@
     "lhdiff_backend": "difflib",
     "lhdiff_threshold": 0.45,
     "sample": 25,
-    "seed": 3110
+    "seed": 3110,
+    "history": "first parent; lines a merge took from another parent are followed there"
   },
   "runtime": {
-    "seconds": 909.5,
-    "lhdiff_runs": 2669,
-    "lhdiff_seconds": 791.8,
-    "cache_hits": 4547
+    "seconds": 130.5,
+    "lhdiff_runs": 0,
+    "lhdiff_seconds": 0.0,
+    "cache_hits": 7403
   }
 }

@@ -145,6 +145,12 @@ python3 scripts/evaluate.py [--dataset provided|new|all] [--method tool|baseline
 
 - The script runs LHDiff and a baseline on every scored version and prints
   the summary tables.
+- LHDiff runs with `backend="difflib"`, pinned in the script, so the numbers
+  are the same on every machine and match the report figures. (With `auto`,
+  a machine with GNU diff would use it, and the two backends can pair lines
+  differently.)
+- If any file fails to load or run, the script prints an `ERROR` line and
+  exits with status 1, because the totals are then incomplete.
 - The baseline is plain diff: `difflib` on the raw lines, which can only
   match identical lines.
 - It writes `results/evaluation.csv` (one row per file, version and method)
@@ -198,9 +204,15 @@ place of `git blame`:
 1. It finds fix commits by their message (`fix`, `bug`, `defect` or an issue
    ID such as `LANG-1234`, minus cosmetic "fix typo"-style messages).
 2. It takes the lines each fix deleted or changed in `src/main` Java files.
-3. It walks each line back through the file's history, running LHDiff on
-   every pair of consecutive versions. The commit where the line has no
-   older match is the one that introduced it.
+3. It walks each line back through the file's first-parent history, running
+   LHDiff on every pair of consecutive versions. Each step is labelled as a
+   move, whitespace, `final`, a consistent rename, a split, or a real
+   modification. At a merge, a line that came from the other branch is
+   followed there.
+4. Its answer (the BIC) is the line's **last real edit**: the newest commit
+   that changed it non-cosmetically, or the commit where it first appeared
+   if it never changed. The commit where it first appeared is reported as a
+   second column.
 
 Plain blame is run on the same lines for comparison.
 
@@ -211,17 +223,22 @@ python3 szz.py --repo work/commons-lang --max-fixes 50 --out results/szz/
 
 Options: `--max-depth` (history steps per line, default 300),
 `--max-file-lines` (default 12,000), `--issue-pattern` (default `LANG-\d+`),
-`--sample` and `--seed` (the hand-check sample). LHDiff results are cached in
-`work/.szz-cache/`, so a rerun is much faster.
+`--sample` and `--seed` (the hand-check sample), `--resample` (draw a new
+sample; without it an existing `manual_check.csv` keeps its rows, and rows
+with a `human_verdict` are always kept). LHDiff results are cached in
+`work/.szz-cache/`, so a rerun is much faster (about 2 minutes instead of
+18). A fix that fails is skipped and listed in `summary.json`, and the run
+exits with status 1.
 
-On 50 Commons Lang fixes (529 lines, about 15 minutes):
+On 50 Commons Lang fixes (529 lines):
 
-- LHDiff and blame agree on 35% of the lines. They agree on 50% if LHDiff
-  reports the line's last non-cosmetic change instead of its origin.
-- In 243 of the 331 disagreements (73%), blame stopped at a cosmetic
-  change and LHDiff traced through it: a moved method (mostly "Sort
-  members" commits), a rename, a whitespace change, a line split or an
-  added `final`.
+- LHDiff's BIC agrees with blame on 276 of 512 lines (53.9%). Where the
+  line first appeared agrees with blame on 178 of 509 (35.0%).
+- In 223 of the 236 disagreements, blame stopped at a cosmetic change and
+  LHDiff traced through it. That is 43.6% of all 512 lines. The cosmetic
+  changes were mostly "Sort members" commits that moved whole methods,
+  plus whitespace changes, consistent renames, line splits and added
+  `final`.
 
 `results/szz/summary.md` has the full numbers, the examples and the
 limitations. `results/szz/manual_check.csv` is a 25-line sample with a

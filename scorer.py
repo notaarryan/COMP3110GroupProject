@@ -84,9 +84,11 @@ def score_dataset(root: str | Path, threshold: float = DEFAULT_THRESHOLD,
     """Run LHDiff on every scored version under `root` and score each one.
 
     Returns `{"<xml path relative to root>:v<version>": Score}` in path order.
-    A test whose XML can't be loaded, or a version LHDiff fails on, is skipped
-    and described in `errors` (or on stderr if no list is given), so one bad
-    file doesn't stop the run. A bad `root` or threshold still raises.
+    With an `errors` list, a test whose XML can't be loaded, or a version
+    LHDiff fails on, is skipped and described in the list, so one bad file
+    doesn't stop the run. The caller must then check the list: the result
+    leaves those files out. Without a list, the first such error is raised,
+    so a caller can't miss it. A bad `root` or threshold always raises.
     """
     if not math.isfinite(threshold) or not 0 <= threshold <= 1:
         raise ValueError("threshold must be finite and between 0 and 1")
@@ -94,11 +96,10 @@ def score_dataset(root: str | Path, threshold: float = DEFAULT_THRESHOLD,
     if not root.is_dir():
         raise DatasetError(f"{root}: not a directory")
 
-    def report(message: str) -> None:
+    def report(message: str, error: Exception) -> None:
         if errors is None:
-            print(f"scorer: skipped {message}", file=sys.stderr)
-        else:
-            errors.append(message)
+            raise error
+        errors.append(message)
 
     results: dict[str, Score] = {}
     # Same order as dataset_loader.load_dataset, but loaded one file at a time.
@@ -107,14 +108,14 @@ def score_dataset(root: str | Path, threshold: float = DEFAULT_THRESHOLD,
         try:
             pairs = list(evaluation_pairs(load_test(xml_path)))
         except DatasetError as error:
-            report(f"{relative}: {error}")
+            report(f"{relative}: {error}", error)
             continue
         for pair in pairs:
             key = f"{relative}:v{pair.version}"
             try:
                 predicted = run(str(pair.old_path), str(pair.new_path), threshold, backend)
             except Exception as error:  # report the file and keep scoring the rest
-                report(f"{key}: {type(error).__name__}: {error}")
+                report(f"{key}: {type(error).__name__}: {error}", error)
                 continue
             results[key] = score_mapping(pair.expected, predicted)
     return results

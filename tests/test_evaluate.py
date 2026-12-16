@@ -109,6 +109,36 @@ class EvaluateTests(unittest.TestCase):
             self.assertIn("boom", row.error)
             self.assertEqual(row.counts, Counts(total=3, missing=3))
 
+    @patch("evaluate.read_lines", side_effect=PermissionError("denied"))
+    def test_unreadable_old_file_counts_as_missing_not_a_crash(self, _):
+        rows = self.run_fixture(lambda old, new: {})
+        self.assertEqual(len(rows), 2)
+        for row in rows:
+            self.assertIn("PermissionError", row.error)
+            self.assertEqual(row.counts, Counts(total=3, missing=3))
+
+    def test_exit_status_is_1_when_a_file_failed(self):
+        with tempfile.TemporaryDirectory() as folder, tempfile.TemporaryDirectory() as out:
+            for name in ("multi.xml", "multi_1.java", "multi_2.java", "multi_3.java"):
+                shutil.copy(FIXTURES / name, folder)
+            datasets = {"provided": Path(folder)}
+            methods = {"fake": lambda old, new: {}}
+            with patch.dict(evaluate.DATASETS, datasets, clear=True), \
+                    patch.dict(evaluate.METHODS, methods, clear=True), \
+                    patch("sys.stdout"), patch("sys.stderr"):
+                clean = evaluate.main(["--out", out])
+                Path(folder, "broken.xml").write_text("<TEST NAME='x' FILE='x.java'>")
+                broken = evaluate.main(["--out", out])
+        self.assertEqual((clean, broken), (0, 1))
+
+
+class BackendTests(unittest.TestCase):
+    @patch("evaluate.run", return_value={})
+    def test_tool_runs_with_the_pinned_difflib_backend(self, runner):
+        evaluate.tool_method(Path("a.java"), Path("b.java"))
+        self.assertEqual(runner.call_args.kwargs["backend"], "difflib")
+        self.assertEqual(evaluate.TOOL_BACKEND, "difflib")
+
 
 if __name__ == "__main__":
     unittest.main()
