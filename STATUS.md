@@ -15,6 +15,9 @@ Last updated: 2026-12-16. Signatures and conventions are in `INTERFACE.md`.
 | Dataset loader | `dataset_loader.py` | Ujwal | Done |
 | Scoring library | `scorer.py` | Tobi | Done |
 | Evaluation runner | `scripts/evaluate.py` | Aryan | Done; LHDiff vs plain-diff baseline, CSV/JSON in `results/` |
+| Parameter tuning | `scripts/tune.py`, `scripts/tuning_eval.py` | Nand | Done; k=5, weights 0.7/0.3 |
+| Report tables and figures | `scripts/make_report_figures.py` | Nifemi | Done; `results/report/` |
+| Phase 3 (bonus): bug-introducing changes | `szz.py` | Aryan | Implemented and run on Commons Lang; manual check awaiting the group |
 
 ## Tests
 
@@ -22,7 +25,7 @@ Last updated: 2026-12-16. Signatures and conventions are in `INTERFACE.md`.
 python -m unittest discover -s tests
 ```
 
-164 tests run: 2 skipped, 1 expected failure, the rest pass. The skipped tests
+178 tests run: 2 skipped, 1 expected failure, the rest pass. The skipped tests
 need GNU diff. `README.md` has the setup, usage and evaluation instructions.
 
 ## Dataset
@@ -80,6 +83,16 @@ the slide 24 fixture with difflib. No third-party dependencies were added.
   diff) and strips a UTF-8 BOM.
 - `similarity.py`: different punctuation-only contexts no longer score 1.0.
 - `INTERFACE.md`: diff fallback wording and the P3 entry.
+
+## Phase 3 (bonus)
+
+`szz.py` runs SZZ with LHDiff in place of `git blame` (see `INTERFACE.md`,
+"Phase 3", and the README). The results are in `results/szz/`, with the
+write-up in `results/szz/summary.md`. To do:
+
+- [ ] Group: fill `human_verdict` in `results/szz/manual_check.csv` (25
+      rows). `claude_assessment` is a preliminary AI reading, not ground truth.
+- [ ] Update `results/szz/summary.md` with the verified precision.
 
 ## Known limitations
 

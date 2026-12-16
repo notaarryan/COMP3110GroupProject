@@ -18,6 +18,10 @@ final unless we agree to change them here first.
 - `dataset_loader.py` (P1, Ujwal): reads the XML ground truth.
 - `scorer.py` (Tobi): the scoring library (see "Evaluation").
 - `scripts/evaluate.py` (Aryan): the runner that produces the report numbers.
+- `scripts/tuning_eval.py`, `scripts/tune.py` (Nand): the Phase 2 parameter
+  search (see "Phase 2 parameter tuning").
+- `scripts/make_report_figures.py` (Nifemi): the report tables and figures.
+- `szz.py` (Aryan): Phase 3 bonus, bug-introducing commits (see "Phase 3").
 
 Each stage takes the previous stage's mapping and returns a new one. Nobody
 mutates `old`, `new` or `result.mapping`.
@@ -422,6 +426,52 @@ python3 scripts/tuning_eval.py dataset/provided dataset/new --backend difflib --
 `before_after.csv` supplies the report table. See `results/README.md` for
 the evaluation contract, provenance, validation and P5 handoff. No ground
 truth or dataset source files were changed.
+
+## Phase 3: bug-introducing changes (`szz.py`)
+
+SZZ with LHDiff in place of `git blame`. It only calls `lhdiff.run()` and
+never changes the tracker. All line numbers below are 0-indexed, except
+`Row.line`, which is 1-indexed like the CSV output.
+
+```python
+is_fix(message, issue_re=None) -> bool
+    # FIX_RE (fix/fixes/fixed, bug, defect) or issue_re matches, after the
+    # cosmetic phrases in NOT_FIX_RE ("fix typo", "fix javadoc", ...) are removed
+is_traceable(text) -> bool        # False: blank, comment, brace-only, import, package
+is_main_source(path) -> bool      # a .java file under src/main/
+change_kind(old, new, split=False) -> str
+    # "same" | "whitespace" | "final" | "rename" | "split" | "modified";
+    # all but "modified" are in COSMETIC
+
+Repo(path)                        # git command-line wrapper
+find_fixes(repo, rev="HEAD", issue_re=None, max_fixes=None) -> Iterator[Fix]
+    # non-merge fix commits that change main .java files, newest first
+buggy_lines(repo, fix, old_path, new_path) -> list[tuple[int, str]]
+    # traceable lines of old_path in fix.parent that the fix deleted or changed
+Tracker(repo, cache_dir, max_file_lines, backend="difflib")
+    .line_map(old_blob, new_blob) -> LineMap   # lhdiff.run, inverted, cached
+trace_lines(tracker, start, path, lines, max_depth) -> dict[int, Trace]
+blame_lines(repo, commit, path) -> list[Blame]  # plain `git blame`, per line
+analyse(repo, fixes, tracker, max_depth, max_fixes=None, log=True)
+    -> (analysed fixes, rows, counts)
+```
+
+`trace_lines` walks `git log --follow` from `start`. At each commit C it runs
+LHDiff on (file at C's first parent, file at C) and inverts the mapping. A line
+that no older line maps to was introduced by C (`Trace.bic`). Otherwise the
+step is recorded with its `change_kind`, and the walk goes on to the older line.
+
+`Trace.status` is `introduced` when a BIC was found. Otherwise it is
+`depth-limit` (more than `max_depth` steps), `too-large` (a version longer
+than `max_file_lines`), `lost-at-gap` (the line vanished between two
+consecutive `--follow` entries, usually because of a merge) or `history-end`.
+`Trace.last_edit` is the newest step whose kind is `modified`, that is, the
+last non-cosmetic change. `Row.last_edit` falls back to the BIC when there
+is no such step.
+
+LHDiff runs with `backend="difflib"` and the default threshold. Results are
+cached in memory and in `<cache_dir>/<hash of the tracker's source>/`, so a
+change to the tracker invalidates the cache.
 
 ## Open questions for the group
 

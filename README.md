@@ -190,6 +190,43 @@ is the cached evaluator the tuning uses.
 This writes the tables (CSV and Markdown) and figures (PDF and PNG) to
 `results/report/`. They use the same plain-diff baseline as `evaluate.py`.
 
+## Bug-introducing changes (bonus)
+
+`szz.py` finds the commits that introduced bugs, using SZZ with LHDiff in
+place of `git blame`:
+
+1. It finds fix commits by their message (`fix`, `bug`, `defect` or an issue
+   ID such as `LANG-1234`, minus cosmetic "fix typo"-style messages).
+2. It takes the lines each fix deleted or changed in `src/main` Java files.
+3. It walks each line back through the file's history, running LHDiff on
+   every pair of consecutive versions. The commit where the line has no
+   older match is the one that introduced it.
+
+Plain blame is run on the same lines for comparison.
+
+```
+git clone https://github.com/apache/commons-lang.git work/commons-lang   # work/ is git-ignored
+python3 szz.py --repo work/commons-lang --max-fixes 50 --out results/szz/
+```
+
+Options: `--max-depth` (history steps per line, default 300),
+`--max-file-lines` (default 12,000), `--issue-pattern` (default `LANG-\d+`),
+`--sample` and `--seed` (the hand-check sample). LHDiff results are cached in
+`work/.szz-cache/`, so a rerun is much faster.
+
+On 50 Commons Lang fixes (529 lines, about 15 minutes):
+
+- LHDiff and blame agree on 35% of the lines. They agree on 50% if LHDiff
+  reports the line's last non-cosmetic change instead of its origin.
+- In 243 of the 331 disagreements (73%), blame stopped at a cosmetic
+  change and LHDiff traced through it: a moved method (mostly "Sort
+  members" commits), a rename, a whitespace change, a line split or an
+  added `final`.
+
+`results/szz/summary.md` has the full numbers, the examples and the
+limitations. `results/szz/manual_check.csv` is a 25-line sample with a
+preliminary AI assessment, for the group to verify by hand.
+
 ## Tests
 
 ```
@@ -202,6 +239,9 @@ failure that documents a known SimHash limitation.
 
 ## Credits
 
+- SZZ: J. Sliwerski, T. Zimmermann and A. Zeller, "When Do Changes Induce
+  Fixes?", MSR 2005. The Phase 3 case study uses Apache Commons Lang
+  (Apache License 2.0), cloned at run time and not included in this repo.
 - Based on LHDiff: M. Asaduzzaman, C. K. Roy, K. A. Schneider and
   M. Di Penta, "LHDiff: A Language-Independent Hybrid Approach for Tracking
   Source Code Lines", ICSM 2013.
