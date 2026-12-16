@@ -102,7 +102,14 @@ rule, and tie handling.
 After applying the defaults, the existing production scorer was run separately
 without tuning caches. All **53 pair/version rows and both dataset totals**
 matched `final.csv` exactly in total/correct/change/spurious/eliminate.
-See `production_check.csv` and `verification.json` for that independent check.
+See `production_check.csv` for that independent check. Regenerate it with:
+
+```sh
+python3 scorer.py dataset/provided dataset/new --backend difflib > results/production_check.csv
+```
+
+(Checked 2026-12-16: the output is byte-identical, and all 55 rows still match
+`final.csv` in total/correct/change/spurious/eliminate.)
 The full test suite passes: **140 tests, 2 skips, 1 expected failure**.
 
 ## Files and P5 handoff
@@ -116,8 +123,8 @@ The full test suite passes: **140 tests, 2 skips, 1 expected failure**.
   includes the other settings, so label it accordingly.
 - `tuning_selection.json`: grids, frozen choice, data digests, starting revision,
   and hashes of the executed sources before applying the new default constants.
-- `production_check.csv`: output of the unchanged scorer with final defaults.
-- `verification.json`: exact comparison and final production-source hashes.
+- `production_check.csv`: output of the unchanged scorer with final defaults
+  (regenerate with the command above).
 
 CSV `accuracy` is a percentage (0-100); P2's production CSV calls the same
 metric `percent_correct`. `file=TOTAL` rows are aggregates, so exclude them

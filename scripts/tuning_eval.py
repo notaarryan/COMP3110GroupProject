@@ -7,7 +7,8 @@
 (`dataset_loader.py`) and scorer (`scorer.score_mapping`) as
 `scripts/evaluate.py`, which stays the runner for the report numbers (it adds
 the baseline, crash handling and the changed-lines metric); the two agree
-exactly on every pair (see results/verification.json).
+exactly on every pair (compare results/final.csv with
+results/production_check.csv; see results/README.md).
 
 Only labeled lines in VERSION 2 and higher are scored. Settings are applied
 temporarily to the existing algorithms, then restored; run this CLI in its
