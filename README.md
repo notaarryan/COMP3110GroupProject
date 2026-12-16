@@ -22,7 +22,7 @@ python3 -m unittest discover -s tests
 |---|---|
 | Track the lines of two files | `python3 lhdiff.py OLD NEW` |
 | Reproduce the accuracy numbers | `python3 scripts/evaluate.py` |
-| Run the ablation study | `python3 scripts/ablation.py` (about 3 min) |
+| Run the ablation study | `python3 scripts/ablation.py` (3 to 7 min, depending on the Python version) |
 | Rerun the parameter search | `python3 scripts/tune.py` |
 | Rebuild the report tables and figures | `.venv/bin/python scripts/make_report_figures.py` (needs matplotlib) |
 | Check the dataset's answer keys | `python3 scripts/validate_dataset.py` |
