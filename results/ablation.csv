@@ -1,0 +1,13 @@
+variant,description,dataset,total,correct,incorrect,accuracy,changed_total,changed_correct,changed_accuracy,seconds,errors
+full,Full tool (final defaults),provided,298,260,38,87.25,247,214,86.64,20.3,0
+diff-only,Diff only (stage 1),provided,298,90,208,30.2,247,55,22.27,0.1,0
+no-simhash,No SimHash filter (all candidates),provided,298,259,39,86.91,247,213,86.23,125.0,0
+content-only,Content only (weights 1.0/0.0),provided,298,249,49,83.56,247,202,81.78,20.5,0
+context-only,Context only (weights 0.0/1.0),provided,298,173,125,58.05,247,130,52.63,23.2,0
+no-splits,No split detection,provided,298,260,38,87.25,247,214,86.64,4.1,0
+full,Full tool (final defaults),new,1642,1619,23,98.6,170,165,97.06,0.5,0
+diff-only,Diff only (stage 1),new,1642,1468,174,89.4,170,36,21.18,0.0,0
+no-simhash,No SimHash filter (all candidates),new,1642,1619,23,98.6,170,165,97.06,0.5,0
+content-only,Content only (weights 1.0/0.0),new,1642,1613,29,98.23,170,160,94.12,0.5,0
+context-only,Context only (weights 0.0/1.0),new,1642,1597,45,97.26,170,149,87.65,0.5,0
+no-splits,No split detection,new,1642,1615,27,98.36,170,161,94.71,0.3,0

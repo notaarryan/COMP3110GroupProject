@@ -62,6 +62,7 @@ def format_mapping(mapping: dict[int, list[int]], old_line_count: int,
 
 
 def main(argv: list[str] | None = None) -> None:
+    """Command line: print the course table for OLD_FILE and NEW_FILE."""
     parser = argparse.ArgumentParser(description="LHDiff: track lines across two file versions")
     parser.add_argument("old_file")
     parser.add_argument("new_file")

@@ -1,5 +1,13 @@
 #!/usr/bin/env python3
-"""Reproducible parameterized evaluation using P1's loader and P2's scorer.
+"""Parameterized, cached evaluation for the Phase 2 tuning search.
+
+`scripts/tune.py` uses this to score many settings quickly, and
+`scripts/make_report_figures.py` and `scripts/ablation.py` reuse its
+`Settings` and `parameters()` override. It scores with the same loader
+(`dataset_loader.py`) and scorer (`scorer.score_mapping`) as
+`scripts/evaluate.py`, which stays the runner for the report numbers (it adds
+the baseline, crash handling and the changed-lines metric); the two agree
+exactly on every pair (see results/verification.json).
 
 Only labeled lines in VERSION 2 and higher are scored. Settings are applied
 temporarily to the existing algorithms, then restored; run this CLI in its
@@ -15,6 +23,7 @@ from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from functools import lru_cache
 from pathlib import Path
+from typing import Any, Callable, Iterator
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -24,19 +33,24 @@ import simhash
 import split
 from dataset_loader import evaluation_pairs, load_dataset
 from lhdiff import DEFAULT_THRESHOLD
-from preprocess import preprocess
+from dataset_loader import EvalPair
+from preprocess import DiffResult, preprocess
 from resolve import resolve
 from scorer import Score, score_mapping
 
 
+Row = dict[str, Any]   # one CSV row: dataset, file, counts, accuracy and settings
+
+
 @dataclass(frozen=True)
 class Settings:
+    """One configuration of the four tuned parameters (defaults: the code's)."""
     threshold: float = DEFAULT_THRESHOLD
     split_cutoff: float = split.SPLIT_THRESHOLD
     k: int = simhash.DEFAULT_K
     content_weight: float = similarity.CONTENT_WEIGHT
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         for name in ('threshold', 'split_cutoff', 'content_weight'):
             value = getattr(self, name)
             if not math.isfinite(value) or not 0 <= value <= 1:
@@ -48,7 +62,7 @@ class Settings:
 
 
 @contextmanager
-def parameters(settings):
+def parameters(settings: Settings) -> Iterator[None]:
     """Apply weights consistently to P2 and P3, restoring all globals on error."""
     changes = [(similarity, 'CONTENT_WEIGHT', settings.content_weight),
                (similarity, 'CONTEXT_WEIGHT', round(1 - settings.content_weight, 10)),
@@ -72,18 +86,19 @@ class Evaluator:
     keys participate in candidate generation or prediction. Results preserve
     one row per dataset/pair/version, with a micro-averaged TOTAL row.
     """
-    def __init__(self, backend='difflib', max_k=30, cache=True):
+    def __init__(self, backend: str = 'difflib', max_k: int = 30, cache: bool = True) -> None:
         self.backend = backend
         self.max_k = max_k
         self.cache = cache
-        self.prepared = {}
-        self.candidates = {}
+        self.prepared: dict[str, list[tuple[str, EvalPair, DiffResult]]] = {}
+        self.candidates: dict[tuple[str, int, float, int], dict[int, list[int]]] = {}
         self.best_runs = lru_cache(maxsize=8192)(self._best_run)
         self.content = lru_cache(maxsize=100000)(similarity.content_similarity)
         self.context = lru_cache(maxsize=50000)(similarity.context_similarity)
         self.original_best_run = split._best_run
 
-    def prepare(self, root):
+    def prepare(self, root: Path | str) -> list[tuple[str, EvalPair, DiffResult]]:
+        """Load and preprocess every scored pair under `root` (cached)."""
         key = str(Path(root))
         if key not in self.prepared:
             self.prepared[key] = [
@@ -94,24 +109,28 @@ class Evaluator:
                 raise ValueError(f'{root}: no scored pairs')
         return self.prepared[key]
 
-    def _best_run(self, dataset, index, target, allowed, cutoff):
+    def _best_run(self, dataset: str, index: int, target: str, allowed: tuple[int, ...],
+                  cutoff: float) -> Any:
         result = self.prepared[dataset][index][2]
         new = [split._squash(line) for line in result.new.normalized]
         return self.original_best_run(target, set(allowed), new)
 
-    def evaluate(self, root, settings):
+    def evaluate(self, root: Path | str, settings: Settings) -> list[Row]:
+        """Score `settings` on every pair under `root`; the last row is TOTAL."""
         root = Path(root)
         dataset = str(root)
         prepared = self.prepare(root)
-        rows = []
+        rows: list[Row] = []
         total = Score()
         old_content, old_context = similarity.content_similarity, similarity.context_similarity
-        old_split_content, old_best = split.content_similarity, split._best_run
+        # split.py imports content_similarity by name, so it is patched there too.
+        old_split_content: Callable[..., float] = getattr(split, 'content_similarity')
+        old_best: Callable[..., Any] = split._best_run
         try:
             if self.cache:
                 similarity.content_similarity = self.content
                 similarity.context_similarity = self.context
-                split.content_similarity = self.content
+                setattr(split, 'content_similarity', self.content)
             with parameters(settings):
                 for index, (key, pair, result) in enumerate(prepared):
                     cache_key = (dataset, index, settings.content_weight, max(self.max_k, settings.k))
@@ -120,8 +139,9 @@ class Evaluator:
                             self.candidates[cache_key] = simhash.candidate_sets(result, k=cache_key[-1])
                         candidates = {old: targets[:settings.k]
                                       for old, targets in self.candidates[cache_key].items()}
-                        split._best_run = lambda target, allowed, new: self.best_runs(
-                            dataset, index, target, tuple(sorted(allowed)), settings.split_cutoff)
+                        setattr(split, '_best_run', lambda target, allowed, new: self.best_runs(
+                            dataset, index, target, tuple(sorted(allowed)),
+                            settings.split_cutoff))
                     else:
                         candidates = simhash.candidate_sets(result, k=settings.k)
                     mapping = resolve(result, candidates, threshold=settings.threshold)
@@ -131,18 +151,21 @@ class Evaluator:
                     rows.append(self.row(dataset, key, score, settings))
         finally:
             similarity.content_similarity, similarity.context_similarity = old_content, old_context
-            split.content_similarity, split._best_run = old_split_content, old_best
+            setattr(split, 'content_similarity', old_split_content)
+            setattr(split, '_best_run', old_best)
         rows.append(self.row(dataset, 'TOTAL', total, settings))
         return rows
 
-    def row(self, dataset, pair, score, settings):
+    def row(self, dataset: str, pair: str, score: Score, settings: Settings) -> Row:
+        """One CSV row for a pair (or TOTAL)."""
         return dict(dataset=dataset, file=pair, total=score.total,
                     correct=score.correct, incorrect=score.total - score.correct,
                     change=score.change, spurious=score.spurious, eliminate=score.eliminate,
                     accuracy=score.percent_correct, backend=self.backend, **asdict(settings))
 
 
-def write_csv(path, rows):
+def write_csv(path: Path | str, rows: list[Row]) -> None:
+    """Write `rows` to `path` as CSV, creating the folder if needed."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open('w', newline='') as handle:
@@ -151,7 +174,8 @@ def write_csv(path, rows):
         writer.writerows(rows)
 
 
-def main():
+def main() -> None:
+    """Score the given settings on the datasets and write the CSV."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('dataset', nargs='+', type=Path)
     parser.add_argument('--threshold', type=float, default=DEFAULT_THRESHOLD)

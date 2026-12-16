@@ -60,15 +60,18 @@ class Report:
 
 
 def line_count(path: Path) -> int:
+    """Number of lines in a file."""
     with path.open("rb") as handle:
         return len(handle.read().splitlines())
 
 
 def read_text_lines(path: Path) -> list[str]:
+    """The lines of a file, as written."""
     return path.read_bytes().decode("utf-8", errors="replace").splitlines()
 
 
 def int_attr(element: ET.Element, attr: str, where: str, errors: list[str]) -> int | None:
+    """An integer XML attribute, or a problem message if it is missing or not a number."""
     value = element.get(attr)
     if value is None:
         errors.append(f"{where}: missing {attr}")
@@ -81,6 +84,7 @@ def int_attr(element: ET.Element, attr: str, where: str, errors: list[str]) -> i
 
 
 def check_test(xml_path: Path) -> Report:
+    """All problems found in one test (its XML, sources and notes)."""
     name = xml_path.stem
     report = Report(name)
     errors = report.errors
@@ -195,6 +199,7 @@ def check_test(xml_path: Path) -> Report:
 
 
 def squash(text: str) -> str:
+    """`text` with all whitespace removed."""
     return "".join(text.split())
 
 
@@ -239,6 +244,7 @@ def check_splits(report: Report, folder: Path, notes_path: Path,
 
 
 def check_folder(folder: Path) -> tuple[list[Report], list[str]]:
+    """Check every test in a folder; returns (test name, problems) pairs."""
     reports = [check_test(path) for path in sorted(folder.glob("*.xml"), key=lambda p: p.name.lower())]
     names = {report.name for report in reports}
     orphans = sorted(path.name for path in folder.glob("*.java")
@@ -247,6 +253,7 @@ def check_folder(folder: Path) -> tuple[list[Report], list[str]]:
 
 
 def print_folder(label: str, folder: Path) -> tuple[bool, int, int]:
+    """Print the check results for one folder; True if every test passed."""
     reports, orphans = check_folder(folder)
     print(f"== {label} ({folder})")
     for report in reports:
@@ -267,6 +274,7 @@ def print_folder(label: str, folder: Path) -> tuple[bool, int, int]:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Validate the dataset folders and exit 1 if any test fails."""
     parser = argparse.ArgumentParser(description="Check the LHDiff dataset XML files.")
     parser.add_argument("--provided", action="store_true",
                         help="also check the instructor's dataset/provided/")

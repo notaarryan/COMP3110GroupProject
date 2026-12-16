@@ -1,9 +1,10 @@
-# LHDiff interface contract
+# LHDiff technical reference
 
-The data every stage passes along and the signatures we agreed on. These are
-final unless we agree to change them here first.
+The data every stage passes along, each module's signatures and the exact
+rules behind them. The README explains how to run everything; this file is
+for reading or changing the code.
 
-## Who owns what
+## Modules and authors
 
 - `preprocess.py` (P1, Ujwal): normalizes lines, runs diff, builds the left
   and right lists, and provides `get_context`.
@@ -21,6 +22,7 @@ final unless we agree to change them here first.
 - `scripts/tuning_eval.py`, `scripts/tune.py` (Nand): the Phase 2 parameter
   search (see "Phase 2 parameter tuning").
 - `scripts/make_report_figures.py` (Nifemi): the report tables and figures.
+- `scripts/ablation.py`: the ablation study (see "Evaluation").
 - `szz.py` (Aryan): Phase 3 bonus, bug-introducing commits (see "Phase 3").
 
 Each stage takes the previous stage's mapping and returns a new one. Nobody
@@ -143,13 +145,12 @@ mapping = resolve(result, candidate_sets(result), threshold=threshold)
 used_new = {j for targets in mapping.values() for j in targets}
 remaining_old = [i for i in result.left_list if i not in mapping]
 remaining_new = [j for j in result.right_list if j not in used_new]
-# When split.py is available:
-# mapping = detect_splits(result, mapping)
+mapping = detect_splits(result, mapping)
 ```
 
 The original unmatched lists stay unchanged; P5 must use the merged mapping to
 exclude endpoints already claimed by P4. P1-P4 integration is tested with the
-slide 24 files using difflib;
+slide 24 files using difflib.
 
 ## P5 split rules
 
@@ -170,6 +171,8 @@ accepted split. That other old line then has no entry in the returned mapping
 - Blank lines stay as `""` so indices don't shift.
 - `get_context` returns a space-joined string of normalized lines, excludes
   the target line, clamps at file edges and skips blanks.
+- Normalization keeps `a+b` and `a + b` different (a run of spaces becomes
+  one space; no space is added), but makes `a  +  b` and `a + b` identical.
 
 We use GNU diff because the paper specifies Unix diff and the two disagree on
 roughly 2% of unchanged pairs. It falls back to `difflib` when no GNU diff
@@ -369,6 +372,26 @@ out. A line counts as correct
 if any predicted new line equals `NEW` or an `ALT`, or if both prediction and
 ground truth are -1. VERSION 1 is never scored.
 
+```python
+# scripts/evaluate.py
+evaluate(dataset, methods, verbose, registry=None) -> list[Row]
+    # registry: method name -> (old path, new path) -> mapping; default METHODS
+changed_lines(pair: EvalPair) -> set[int]
+    # labelled old lines whose exact text is not a line of the new file
+totals(rows, changed=False) -> Counts   # changed=True: changed lines only
+```
+
+Each `Row` has `counts` (all labelled lines) and `changed` (the changed
+lines only). `summary.json` reports both; the changed-lines numbers are
+under `changed_lines_only` and never alter the main ones.
+
+`scripts/ablation.py` defines `VARIANTS` (name -> description, method) and
+scores them with `evaluate.evaluate(..., registry=...)`, so the variants
+share every line of the scoring code. Weights are changed with
+`tuning_eval.parameters(Settings(...))`, which sets them in P2 and P3 and
+restores them afterwards. The `full` variant must reproduce the reported
+totals; `main` exits with status 1 if it does not.
+
 ## Phase 2 parameter tuning (Nand, P4)
 
 On 2026-12-11, `scripts/tune.py` tested 47 distinct configurations using only
@@ -482,9 +505,12 @@ parent's history, recursively.
 
 **Renames.** A word swap counts as a cosmetic `rename` only if the same
 old -> new swap happens on at least one other matched line of the same file
-change, and the old word is never swapped for anything else there. A swapped
-word followed by `(` (a method call or declaration, such as `Math.min` ->
-`Math.max`) is never a rename.
+change, the old word is never swapped for anything else there, the reverse
+swap does not occur, and the old word no longer appears in the changed hunk
+(the changed lines plus `HUNK_CONTEXT` = 3 lines each side, in the new
+version). A swapped word followed by `(` (a method call or declaration, such
+as `Math.min` -> `Math.max`) or a swap between two type names (UpperCamel,
+such as `Object` -> `String`) is never a rename.
 
 **Line numbers.** Blobs are passed to LHDiff with any lone CR replaced by a
 space (`git_numbered`), so the tracker numbers lines the way git does (LF
@@ -500,24 +526,15 @@ version) is skipped and counted in `fixes_failed`, with the message in
 `summary.json`'s `failures`; the run goes on and exits with status 1.
 LHDiff runs with `backend="difflib"` and the default threshold. Results are
 cached in memory and in `<cache_dir>/<hash of the tracker's source>-<backend>/`,
-so a change to the tracker or the backend invalidates the cache. Entries are
+so a change to the tracker or the backend invalidates the cache.
+`summary.json`'s `runtime` holds `this_run` plus the latest `cold_cache` run
+(one that called LHDiff) and `warm_cache` run (served entirely from the
+cache); `record_runtime` carries the other kind over from the previous file. Entries are
 written atomically (temp file, then `os.replace`), and a damaged entry is
 treated as a miss and recomputed.
 
-**Manual check.** `manual_check.csv` is frozen once written: a rerun keeps its
-rows, recomputing their LHDiff and blame columns, unless `--resample` is
-passed. Rows with a `human_verdict` are kept even then, and the hand-written
-columns (`claude_assessment`, `claude_reason`, `human_verdict`, `notes`) are
-never overwritten.
-
-## Open questions for the group
-
-1. Parameter tuning is complete for the difflib backend above. GNU diff still
-   needs a separate evaluation before assuming the same accuracy.
-2. Who writes mapping entries? P4 writes matches and P5 writes splits, so
-   both touch the same mapping. The current signatures assume P4 and P5 each
-   return a new dict instead of mutating, so a bug in one stage can't
-   silently corrupt the other. Confirm this.
-2. Is normalization too aggressive? Collapsing whitespace keeps `a+b` and
-   `a + b` different but makes `a  +  b` and `a + b` identical. That's fine
-   for tracking, but it's worth a sentence in the report.
+**Assessed sample.** `manual_check.csv` is frozen once written: a rerun keeps
+its rows, recomputing their LHDiff and blame columns, unless `--resample` is
+passed. The assessment columns (`ai_assessment`, `ai_reason`: an AI-assisted
+assessment, preliminary and not human-verified) are never written by the
+script, only carried over. The file is replaced atomically.

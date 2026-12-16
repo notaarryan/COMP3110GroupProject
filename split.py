@@ -106,6 +106,7 @@ def detect_splits(result: DiffResult, mapping: dict[int, list[int]]) -> dict[int
     strengths: dict[tuple[int, tuple[int, ...]], float] = {}
 
     def match_strength(old: int, targets: list[int]) -> float:
+        """Content similarity of an existing match (how strong it is)."""
         key = (old, tuple(targets))
         if key not in strengths:
             joined = "".join(squashed_new[new] for new in targets)

@@ -4,31 +4,31 @@
   "fixes_analysed": 50,
   "fixes_with_lines": 50,
   "lines_traced": 529,
-  "lines_resolved": 512,
+  "lines_resolved": 514,
   "lines_resolved_first_appeared": 509,
   "unresolved_by_status": {
-    "depth-limit": 17
+    "depth-limit": 15
   },
-  "bics": 120,
+  "bics": 126,
   "bics_first_appeared": 86,
   "bics_blame": 102,
-  "agree": 276,
-  "disagree": 236,
+  "agree": 286,
+  "disagree": 228,
   "disagree_by_blame_kind": {
     "same": 169,
-    "rename": 19,
+    "rename": 11,
     "whitespace": 24,
     "final": 4,
     "split": 7,
     "not-in-trace": 13
   },
-  "blame_stopped_at_cosmetic_change": 223,
+  "blame_stopped_at_cosmetic_change": 215,
   "agree_first_appeared": 178,
   "disagree_first_appeared": 331,
   "disagree_first_appeared_by_blame_kind": {
-    "modified": 95,
+    "modified": 103,
     "same": 169,
-    "rename": 19,
+    "rename": 11,
     "whitespace": 24,
     "final": 4,
     "split": 7,
@@ -173,9 +173,24 @@
     "history": "first parent; lines a merge took from another parent are followed there"
   },
   "runtime": {
-    "seconds": 130.5,
-    "lhdiff_runs": 0,
-    "lhdiff_seconds": 0.0,
-    "cache_hits": 7403
+    "this_run": {
+      "seconds": 120.7,
+      "lhdiff_runs": 0,
+      "lhdiff_seconds": 0.0,
+      "cache_hits": 7403,
+      "cache": "warm"
+    },
+    "cold_cache": {
+      "seconds": 1011.0,
+      "lhdiff_runs": 3287,
+      "lhdiff_seconds": 888.7,
+      "cache_hits": 4116
+    },
+    "warm_cache": {
+      "seconds": 120.7,
+      "lhdiff_runs": 0,
+      "lhdiff_seconds": 0.0,
+      "cache_hits": 7403
+    }
   }
 }

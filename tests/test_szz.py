@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import json
 import os
 import random
 import re
@@ -286,9 +287,38 @@ class TraceTests(unittest.TestCase):
         self.assertEqual(len(list(szz.find_fixes(repo, "HEAD", ISSUE, max_fixes=2))), 2)
 
 
+class RuntimeTests(unittest.TestCase):
+    """summary.json keeps the latest cold-cache and warm-cache runtimes."""
+
+    COLD = {"seconds": 1000.0, "lhdiff_runs": 3000, "lhdiff_seconds": 900.0, "cache_hits": 4000}
+    WARM = {"seconds": 120.0, "lhdiff_runs": 0, "lhdiff_seconds": 0.0, "cache_hits": 7000}
+
+    def test_a_warm_run_keeps_the_previous_cold_figure_and_vice_versa(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "summary.json"
+            first = szz.record_runtime(path, self.COLD)          # no file yet
+            self.assertEqual(first, {"this_run": {**self.COLD, "cache": "cold"},
+                                     "cold_cache": self.COLD})
+            path.write_text(json.dumps({"runtime": first}))
+            second = szz.record_runtime(path, self.WARM)
+            self.assertEqual(second["cold_cache"], self.COLD)
+            self.assertEqual(second["warm_cache"], self.WARM)
+            self.assertEqual(second["this_run"], {**self.WARM, "cache": "warm"})
+            path.write_text(json.dumps({"runtime": second}))
+            third = szz.record_runtime(path, {**self.COLD, "seconds": 999.0})
+            self.assertEqual(third["cold_cache"], {**self.COLD, "seconds": 999.0})
+            self.assertEqual(third["warm_cache"], self.WARM)
+
+    def test_an_unreadable_summary_is_ignored(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "summary.json"
+            path.write_text("{not json")
+            self.assertEqual(set(szz.record_runtime(path, self.WARM)), {"this_run", "warm_cache"})
+
+
 @unittest.skipUnless(shutil.which("git"), "needs git")
 class ManualCheckTests(unittest.TestCase):
-    """manual_check.csv: a frozen sample, and the group's verdicts are never lost."""
+    """manual_check.csv: a frozen sample whose assessments are never lost."""
 
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
@@ -317,11 +347,11 @@ class ManualCheckTests(unittest.TestCase):
         szz.write_manual_check(self.repo, rows, self.path, 3, seed, resample)
         return [r["line"] for r in self.read()]
 
-    def set_verdict(self, line: str) -> None:
+    def assess(self, line: str) -> None:
         records = self.read()
         for record in records:
             if record["line"] == line:
-                record["human_verdict"] = "correct"
+                record["ai_assessment"] = "both_correct"
         with self.path.open("w", newline="") as handle:
             writer = csv.DictWriter(handle, fieldnames=szz.MANUAL_FIELDS, lineterminator="\n")
             writer.writeheader()
@@ -330,20 +360,26 @@ class ManualCheckTests(unittest.TestCase):
     def test_the_sample_is_frozen_once_written(self) -> None:
         self.assertEqual(len(self.rows), 8)
         first = self.write(self.rows, seed=1)
-        self.set_verdict(first[0])
+        self.assess(first[0])
         # Another seed and fewer rows (as with a smaller --max-fixes): same sample.
         self.assertEqual(self.write(self.rows[:2], seed=99), first)
-        self.assertEqual([r["human_verdict"] for r in self.read()], ["correct", "", ""])
+        self.assertEqual([r["ai_assessment"] for r in self.read()], ["both_correct", "", ""])
 
-    def test_resample_keeps_rows_with_a_human_verdict(self) -> None:
+    def test_resample_draws_a_new_sample(self) -> None:
         first = self.write(self.rows, seed=1)
-        self.set_verdict(first[0])
+        self.assess(first[0])
         seed = next(s for s in range(2, 200)   # a seed whose new sample leaves that row out
                     if first[0] not in [str(r.line) for r in random.Random(s).sample(self.rows, 3)])
         lines = self.write(self.rows, seed=seed, resample=True)
-        self.assertEqual(len(lines), 4)               # 3 drawn + the one with a verdict
-        self.assertEqual(lines[-1], first[0])
-        self.assertEqual(self.read()[-1]["human_verdict"], "correct")
+        self.assertEqual(len(lines), 3)
+        self.assertNotIn(first[0], lines)
+        self.assertNotIn("both_correct", [r["ai_assessment"] for r in self.read()])
+
+    def test_the_only_assessment_columns_are_the_ai_ones(self) -> None:
+        self.write(self.rows, seed=1)
+        self.assertEqual(list(self.read()[0]), szz.MANUAL_FIELDS)
+        self.assertEqual(szz.MANUAL_FIELDS[-2:], ["ai_assessment", "ai_reason"])
+        self.assertEqual(szz.KEPT_FIELDS, ("ai_assessment", "ai_reason"))
 
 
     def test_a_failed_rewrite_leaves_the_file_as_it_was(self) -> None:

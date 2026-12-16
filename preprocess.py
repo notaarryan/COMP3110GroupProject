@@ -45,9 +45,11 @@ class DiffResult:
     backend: str = "gnu"
 
     def old_context(self, index: int, window: int = CONTEXT_WINDOW) -> str:
+        """Context of old line `index` (see `get_context`)."""
         return get_context(self.old.normalized, index, window)
 
     def new_context(self, index: int, window: int = CONTEXT_WINDOW) -> str:
+        """Context of new line `index` (see `get_context`)."""
         return get_context(self.new.normalized, index, window)
 
 

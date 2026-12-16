@@ -132,6 +132,44 @@ class EvaluateTests(unittest.TestCase):
         self.assertEqual((clean, broken), (0, 1))
 
 
+class ChangedLinesTests(unittest.TestCase):
+    """The changed-lines-only metric: lines whose exact text is gone from the new file."""
+
+    def pairs(self):
+        from dataset_loader import evaluation_pairs, load_test
+        return {p.version: p for p in evaluation_pairs(load_test(FIXTURES / "multi.xml"))}
+
+    def test_only_labelled_lines_whose_text_is_gone_count(self):
+        pairs = self.pairs()
+        # v2 deletes "int b = 2;" (old line 2); lines 1 and 4 survive unchanged,
+        # and the unlisted line 3 is never counted.
+        self.assertEqual(evaluate.changed_lines(pairs[2]), {1})
+        # v3 only reorders: every labelled line's text is still there.
+        self.assertEqual(evaluate.changed_lines(pairs[3]), set())
+
+    def test_changed_counts_are_a_subset_of_the_main_counts(self):
+        with patch.dict(evaluate.DATASETS, {"provided": FIXTURES}):
+            rows = evaluate.evaluate("provided", ["fake"], verbose=False,
+                                     registry={"fake": lambda old, new: {}})
+        v2 = next(r for r in rows if r.version == 2)
+        # Predicting "everything deleted" is right only for the deleted line,
+        # which is also the only changed line.
+        self.assertEqual((v2.counts.total, v2.counts.correct), (3, 1))
+        self.assertEqual((v2.changed.total, v2.changed.correct), (1, 1))
+        self.assertEqual(evaluate.totals(rows, changed=True).total, 1)
+
+    def test_the_summary_reports_changed_lines_without_touching_the_main_numbers(self):
+        with patch.dict(evaluate.DATASETS, {"provided": FIXTURES}):
+            rows = evaluate.evaluate("provided", ["fake"], verbose=False,
+                                     registry={"fake": lambda old, new: {}})
+        with patch("sys.stdout"):
+            summary = evaluate.summarize(rows, ["provided"], ["fake"])
+        fake = summary["fake"]
+        self.assertEqual(fake["datasets"]["provided"]["total"], 6)
+        self.assertEqual(fake["changed_lines_only"]["provided"]["total"], 1)
+        self.assertEqual(fake["changed_lines_only"]["combined"]["correct"], 1)
+
+
 class BackendTests(unittest.TestCase):
     @patch("evaluate.run", return_value={})
     def test_tool_runs_with_the_pinned_difflib_backend(self, runner):

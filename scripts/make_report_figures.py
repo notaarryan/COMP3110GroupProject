@@ -35,6 +35,11 @@ import csv
 import re
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING, Optional, Sequence
+
+if TYPE_CHECKING:
+    from matplotlib.axes import Axes
+    from matplotlib.figure import Figure
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -58,14 +63,17 @@ BLUE, ORANGE = '#0072B2', '#E69F00'          # tool, diff
 ERROR_COLORS = {'change': '#D55E00', 'spurious': '#CC79A7', 'eliminate': '#009E73'}
 COLUMN = 3.45                                 # IEEE column width in inches
 
+#: (dataset label, "<xml>:v<N>" key, method "Tool" or "Diff", score)
+ScoreRow = tuple[str, str, str, Score]
+
 
 # ---------------------------------------------------------------- scoring
 
-def score_all():
+def score_all() -> tuple[list[ScoreRow], Settings]:
     """Return rows: dict(dataset, file, method, Score) for tool and diff."""
     settings = Settings()
     engine = Evaluator('difflib', max_k=settings.k, cache=False)
-    rows = []
+    rows: list[ScoreRow] = []
     for label, root in DATASETS:
         tool = {r['file']: r for r in engine.evaluate(root, settings)}
         for key, pair, _ in engine.prepare(root):
@@ -77,7 +85,9 @@ def score_all():
     return rows, settings
 
 
-def total(rows, method, datasets=None, types=None):
+def total(rows: list[ScoreRow], method: str, datasets: Optional[Sequence[str]] = None,
+          types: Optional[Sequence[str]] = None) -> Score:
+    """Sum the scores of one method, optionally limited to datasets and change types."""
     out = Score()
     for label, key, m, score in rows:
         if m != method:
@@ -90,16 +100,18 @@ def total(rows, method, datasets=None, types=None):
     return out
 
 
-def change_type(key):
+def change_type(key: str) -> Optional[str]:
+    """The change type of one of our tests from its key (split03.xml:v2 -> split)."""
     match = re.match(r'([a-z]+)\d+\.xml', key)
     return match.group(1) if match else None
 
 
-def check_against_final(rows):
+def check_against_final(rows: list[ScoreRow]) -> None:
+    """Warn if the tool's per-pair counts differ from results/final.csv."""
     path = ROOT / 'results/final.csv'
     if not path.exists():
         return
-    saved = {}
+    saved: dict[tuple[str, str], tuple[int, ...]] = {}
     with path.open() as handle:
         for r in csv.DictReader(handle):
             if r['file'] != 'TOTAL':
@@ -117,11 +129,13 @@ def check_against_final(rows):
 
 # ----------------------------------------------------------------- tables
 
-def pct(score):
+def pct(score: Score) -> str:
+    """Accuracy as a string with two decimals."""
     return f'{score.percent_correct:.2f}'
 
 
-def write_table(out, name, header, body):
+def write_table(out: Path, name: str, header: list[str], body: list[list[object]]) -> None:
+    """Write one table as CSV and as a Markdown table."""
     with (out / f'{name}.csv').open('w', newline='') as handle:
         writer = csv.writer(handle)
         writer.writerow(header)
@@ -131,11 +145,12 @@ def write_table(out, name, header, body):
     (out / f'{name}.md').write_text('\n'.join(lines) + '\n')
 
 
-def tables(rows, out):
+def tables(rows: list[ScoreRow], out: Path) -> None:
+    """Write the four report tables."""
     groups = [('Provided', ['Provided']), ('New', ['New']), ('Combined', ['Provided', 'New'])]
-    body = []
+    body: list[list[object]] = []
     for name, sets in groups:
-        row = [name]
+        row: list[object] = [name]
         for method in ('Tool', 'Diff'):
             s = total(rows, method, sets)
             row += [s.total, s.correct, s.total - s.correct, pct(s)]
@@ -173,7 +188,8 @@ def tables(rows, out):
 
 # ---------------------------------------------------------------- figures
 
-def style():
+def style() -> None:
+    """The figures' shared matplotlib style (serif, small fonts, no top/right spines)."""
     plt.rcParams.update({
         'font.family': 'serif', 'font.serif': ['STIXGeneral', 'Times New Roman', 'DejaVu Serif'],
         'mathtext.fontset': 'stix', 'font.size': 7, 'axes.labelsize': 7.5,
@@ -184,13 +200,16 @@ def style():
     })
 
 
-def save(fig, out, name):
+def save(fig: Figure, out: Path, name: str) -> None:
+    """Save `fig` as out/name.pdf and out/name.png, then close it."""
     fig.savefig(out / f'{name}.pdf', bbox_inches='tight', pad_inches=0.02)
     fig.savefig(out / f'{name}.png', bbox_inches='tight', pad_inches=0.02)
     plt.close(fig)
 
 
-def grouped_bars(ax, categories, series, labels_fmt='{:.1f}'):
+def grouped_bars(ax: Axes, categories: list[str],
+                 series: list[tuple[str, list[float], str]], labels_fmt: str = '{:.1f}') -> None:
+    """Two bar series side by side per category, labelled with their values."""
     width = 0.38
     for i, (name, values, color) in enumerate(series):
         xs = [x + (i - 0.5) * width for x in range(len(categories))]
@@ -206,7 +225,8 @@ def grouped_bars(ax, categories, series, labels_fmt='{:.1f}'):
               handlelength=1, columnspacing=1, borderaxespad=0.2)
 
 
-def fig_tool_vs_diff(rows, out):
+def fig_tool_vs_diff(rows: list[ScoreRow], out: Path) -> None:
+    """Accuracy of the tool and plain diff per dataset."""
     groups = [('Provided', ['Provided']), ('New', ['New']), ('Combined', ['Provided', 'New'])]
     fig, ax = plt.subplots(figsize=(COLUMN, 1.9))
     grouped_bars(ax, [g for g, _ in groups], [
@@ -215,7 +235,8 @@ def fig_tool_vs_diff(rows, out):
     save(fig, out, 'fig_tool_vs_diff')
 
 
-def fig_accuracy_by_type(rows, out):
+def fig_accuracy_by_type(rows: list[ScoreRow], out: Path) -> None:
+    """Accuracy per change type of our dataset, tool vs diff."""
     keys = list(TYPE_NAMES)
     fig, ax = plt.subplots(figsize=(COLUMN, 1.9))
     grouped_bars(ax, [TYPE_NAMES[k] for k in keys], [
@@ -224,10 +245,12 @@ def fig_accuracy_by_type(rows, out):
     save(fig, out, 'fig_accuracy_by_type')
 
 
-def fig_error_breakdown(rows, out):
+def fig_error_breakdown(rows: list[ScoreRow], out: Path) -> None:
+    """Incorrect lines by error type, tool vs diff, per dataset."""
     groups = [('Provided', ['Provided']), ('New', ['New']), ('Combined', ['Provided', 'New'])]
     fig, ax = plt.subplots(figsize=(COLUMN, 2.0))
-    xs, labels = [], []
+    xs: list[int] = []
+    labels: list[str] = []
     for gi, (name, sets) in enumerate(groups):
         for mi, method in enumerate(('Tool', 'Diff')):
             x = gi * 3 + mi
@@ -252,9 +275,10 @@ def fig_error_breakdown(rows, out):
     save(fig, out, 'fig_error_breakdown')
 
 
-def fig_threshold(out):
+def fig_threshold(out: Path) -> None:
+    """Accuracy on the provided set against the match threshold (tuning sweep)."""
     path = ROOT / 'results/tuning_trials.csv'
-    points = []
+    points: list[tuple[float, float]] = []
     with path.open() as handle:
         for r in csv.DictReader(handle):
             if r['stage'] == 'sensitivity' and r['axis'] == 'threshold' and r['file'] == 'TOTAL':
@@ -277,7 +301,8 @@ def fig_threshold(out):
 
 # ------------------------------------------------------------------- main
 
-def main():
+def main() -> None:
+    """Score everything, check against final.csv, write the tables and figures."""
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     parser.add_argument('--output', type=Path, default=ROOT / 'results/report')
     args = parser.parse_args()

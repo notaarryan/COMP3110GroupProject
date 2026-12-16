@@ -97,6 +97,7 @@ def score_dataset(root: str | Path, threshold: float = DEFAULT_THRESHOLD,
         raise DatasetError(f"{root}: not a directory")
 
     def report(message: str, error: Exception) -> None:
+        """Record a skipped file in `errors`, or raise if no list was given."""
         if errors is None:
             raise error
         errors.append(message)

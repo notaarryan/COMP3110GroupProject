@@ -25,9 +25,15 @@ A method's output omits deleted lines (INTERFACE.md), so before scoring every
 old line the method didn't map is filled in as deleted. A prediction can then
 only be missing when the method crashed.
 
+Changed lines only: most labelled lines in our dataset are unchanged, and any
+diff gets those right, which inflates accuracy. So the summary also reports
+accuracy over the labelled old lines whose exact text does not appear as a
+line anywhere in the new file ("changed lines"). The main numbers are not
+affected.
+
 Usage:
     python3 scripts/evaluate.py [--dataset provided|new|all]
-                                [--method tool|baseline|all] [--verbose]
+                                [--method tool|baseline|all] [--verbose] [--out DIR]
 Writes results/evaluation.csv (one row per file, version and method) and
 results/summary.json (the summary tables).
 """
@@ -106,17 +112,21 @@ class Counts:
 
     @property
     def incorrect(self) -> int:
+        """Lines not scored correct (total - correct)."""
         return self.total - self.correct
 
     @property
     def accuracy(self) -> float:
+        """Percentage correct; 0.0 when nothing was scored."""
         return 100.0 * self.correct / self.total if self.total else 0.0
 
     def add(self, other: Counts) -> None:
+        """Add another set of counts to this one."""
         for name in ("total", "correct", "change", "spurious", "eliminate", "missing"):
             setattr(self, name, getattr(self, name) + getattr(other, name))
 
     def as_dict(self) -> dict[str, float | int]:
+        """The counts plus incorrect and accuracy, for JSON."""
         return {**asdict(self), "incorrect": self.incorrect, "accuracy": round(self.accuracy, 2)}
 
 
@@ -134,6 +144,15 @@ def score_pair(expected: dict[int, set[int]], predicted: Mapping | None) -> Coun
     return Counts(total=len(expected), correct=score.correct, change=score.change,
                   spurious=score.spurious, eliminate=score.eliminate,
                   missing=len(expected) - len(present))
+
+
+def changed_lines(pair: EvalPair) -> set[int]:
+    """The labelled old lines (0-indexed) whose exact text appears nowhere in
+    the new file: the lines a plain diff cannot simply carry over."""
+    new_text = set(read_lines(str(pair.new_path)))
+    old_text = read_lines(str(pair.old_path))
+    return {line for line in pair.expected
+            if line >= len(old_text) or old_text[line] not in new_text}
 
 
 def change_type(dataset: str, stem: str) -> str:
@@ -155,20 +174,23 @@ class Row:
     method: str
     change_type: str
     counts: Counts
+    changed: Counts = field(default_factory=Counts)  # changed lines only
     seconds: float = 0.0
     error: str = ""
     wrong: list[str] = field(default_factory=list)  # --verbose details
 
     def csv_row(self) -> list[object]:
+        """This row as written to evaluation.csv."""
         c = self.counts
         return [self.dataset, self.file, self.version, self.method, self.change_type,
                 c.total, c.correct, c.incorrect, f"{c.accuracy:.2f}", c.change, c.spurious,
-                c.eliminate, c.missing, f"{self.seconds:.3f}", self.error]
+                c.eliminate, c.missing, f"{self.seconds:.3f}", self.error,
+                self.changed.total, self.changed.correct]
 
 
 CSV_HEADER = ["dataset", "file", "version", "method", "change_type", "total", "correct",
               "incorrect", "accuracy", "change", "spurious", "eliminate", "missing",
-              "seconds", "error"]
+              "seconds", "error", "changed_total", "changed_correct"]
 
 
 def describe_wrong(pair: EvalPair, predicted: Mapping) -> list[str]:
@@ -189,7 +211,15 @@ def describe_wrong(pair: EvalPair, predicted: Mapping) -> list[str]:
     return out
 
 
-def evaluate(dataset: str, methods: Iterable[str], verbose: bool) -> list[Row]:
+def evaluate(dataset: str, methods: Iterable[str], verbose: bool,
+             registry: dict[str, Method] | None = None) -> list[Row]:
+    """Score each named method on every scored version of `dataset`.
+
+    `registry` maps method names to functions (default: METHODS); the
+    ablation study passes its own variants here, so they are scored by
+    exactly the same code.
+    """
+    table = METHODS if registry is None else registry
     rows: list[Row] = []
     root = DATASETS[dataset]
     for xml_path in sorted(root.glob("*.xml"), key=lambda p: p.name.lower()):
@@ -203,21 +233,28 @@ def evaluate(dataset: str, methods: Iterable[str], verbose: bool) -> list[Row]:
                                 error=f"load failed: {load_error}"))
             continue
         for pair in pairs:
+            try:
+                changed = changed_lines(pair)
+            except OSError:
+                changed = set()   # the method run below reports the read error
             for method in methods:
                 start = time.perf_counter()
                 error = ""
                 predicted: Mapping | None
                 try:  # reading the old file is inside: a missing file counts as missing lines
                     old_count = len(read_lines(str(pair.old_path)))
-                    predicted = complete(METHODS[method](pair.old_path, pair.new_path), old_count)
+                    predicted = complete(table[method](pair.old_path, pair.new_path), old_count)
                 except Exception as exc:  # count the pair's lines as incorrect, keep going
                     predicted = None
                     error = f"{type(exc).__name__}: {exc}"
                     if verbose:
                         traceback.print_exc()
+                seconds = time.perf_counter() - start
+                only_changed = {k: v for k, v in pair.expected.items() if k in changed}
                 row = Row(dataset, stem, pair.version, method, kind,
                           score_pair(pair.expected, predicted),
-                          seconds=time.perf_counter() - start, error=error)
+                          changed=score_pair(only_changed, predicted),
+                          seconds=seconds, error=error)
                 if verbose and predicted is not None:
                     row.wrong = describe_wrong(pair, predicted)
                 rows.append(row)
@@ -227,14 +264,16 @@ def evaluate(dataset: str, methods: Iterable[str], verbose: bool) -> list[Row]:
 # --------------------------------------------------------------------------
 # Reporting
 
-def totals(rows: Iterable[Row]) -> Counts:
+def totals(rows: Iterable[Row], changed: bool = False) -> Counts:
+    """Sum the counts of `rows` (their changed-lines-only counts if `changed`)."""
     total = Counts()
     for row in rows:
-        total.add(row.counts)
+        total.add(row.changed if changed else row.counts)
     return total
 
 
 def print_table(title: str, first: str, groups: list[tuple[str, Counts]]) -> None:
+    """Print a Total/Correct/Incorrect/Accuracy table."""
     print(f"\n{title}")
     print(f"  {first:<12}{'Total':>7}{'Correct':>9}{'Incorrect':>11}{'Accuracy':>10}")
     for label, c in groups:
@@ -242,6 +281,7 @@ def print_table(title: str, first: str, groups: list[tuple[str, Counts]]) -> Non
 
 
 def print_errors(groups: list[tuple[str, Counts]]) -> None:
+    """Print the change/spurious/eliminate/missing counts per group."""
     print("\nError breakdown (incorrect lines by type)")
     print(f"  {'':<22}{'Change':>8}{'Spurious':>10}{'Eliminate':>11}{'Missing':>9}")
     for label, c in groups:
@@ -249,6 +289,7 @@ def print_errors(groups: list[tuple[str, Counts]]) -> None:
 
 
 def summarize(rows: list[Row], datasets: list[str], methods: list[str]) -> dict[str, object]:
+    """Print the summary tables and return them for summary.json."""
     summary: dict[str, object] = {}
     for method in methods:
         mine = [r for r in rows if r.method == method]
@@ -256,13 +297,21 @@ def summarize(rows: list[Row], datasets: list[str], methods: list[str]) -> dict[
         combined = totals(mine)
         kinds = sorted({r.change_type for r in mine if r.change_type})
         per_kind = {k: totals(r for r in mine if r.change_type == k) for k in kinds}
+        changed = {d: totals((r for r in mine if r.dataset == d), changed=True)
+                   for d in datasets}
+        changed_combined = totals(mine, changed=True)
         summary[method] = {
             "datasets": {d: c.as_dict() for d, c in per_dataset.items()},
             "combined": combined.as_dict(),
             "new_by_change_type": {k: c.as_dict() for k, c in per_kind.items()},
+            "changed_lines_only": {**{d: c.as_dict() for d, c in changed.items()},
+                                   "combined": changed_combined.as_dict()},
         }
         groups = [(d.capitalize(), c) for d, c in per_dataset.items()] + [("Combined", combined)]
         print_table(f"== {method}", "Dataset", groups)
+        print_table(f"== {method}: changed lines only", "Dataset",
+                    [(d.capitalize(), c) for d, c in changed.items()]
+                    + [("Combined", changed_combined)])
         if per_kind:
             print_table(f"== {method}: dataset/new by change type", "Change type",
                         list(per_kind.items()))
@@ -272,6 +321,7 @@ def summarize(rows: list[Row], datasets: list[str], methods: list[str]) -> dict[
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Run the evaluation, print the tables and write evaluation.csv and summary.json."""
     parser = argparse.ArgumentParser(description="Score LHDiff and a diff baseline on the dataset.")
     parser.add_argument("--dataset", choices=["provided", "new", "all"], default="all")
     parser.add_argument("--method", choices=["tool", "baseline", "all"], default="all")

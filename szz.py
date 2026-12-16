@@ -36,10 +36,10 @@ Usage:
     python3 szz.py --repo work/commons-lang --max-fixes 50 --out results/szz/
 
 Writes lines.csv (one row per traced line), fixes.csv (one row per fix),
-summary.json (the counts) and manual_check.csv (a seeded random sample to
-check by hand). Once manual_check.csv exists its rows are frozen: a rerun
-keeps them unless --resample is given, and rows with a human_verdict are
-always kept.
+summary.json (the counts) and manual_check.csv (a seeded random sample of
+lines with both answers and the diffs behind them, to judge which is right).
+Once manual_check.csv exists its rows are frozen: a rerun keeps them, and
+their assessment columns, unless --resample is given.
 """
 
 from __future__ import annotations
@@ -196,6 +196,7 @@ def consistent_renames(old_lines: Sequence[str], new_lines: Sequence[str],
         return frozenset()
 
     def hunk(index: int) -> range:
+        """The changed run around `index`, plus HUNK_CONTEXT lines each side."""
         start = end = index
         while start > 0 and changed[start - 1]:
             start -= 1
@@ -204,6 +205,7 @@ def consistent_renames(old_lines: Sequence[str], new_lines: Sequence[str],
         return range(max(0, start - HUNK_CONTEXT), min(len(new_lines), end + HUNK_CONTEXT + 1))
 
     def still_used(name: str, lines: list[int]) -> bool:
+        """True if `name` appears in the hunks around `lines`."""
         scope = {n for index in lines for n in hunk(index)}
         return any(name in IDENTIFIER_RE.findall(new_lines[n]) for n in scope)
 
@@ -253,6 +255,7 @@ class Repo:
         self._blob_ids: dict[tuple[str, str], str | None] = {}
 
     def run(self, *args: str, check: bool = True) -> bytes:
+        """Run git with `args`; raise GitError on failure if `check`."""
         proc = subprocess.run(["git", "-C", str(self.path), *args],
                               capture_output=True, check=False)
         if check and proc.returncode != 0:
@@ -260,9 +263,11 @@ class Repo:
         return proc.stdout
 
     def text(self, *args: str) -> str:
+        """Run git and decode its output as UTF-8."""
         return self.run(*args).decode("utf-8", errors="replace")
 
     def rev(self, name: str) -> str:
+        """The full hash `name` resolves to."""
         return self.text("rev-parse", "--verify", name).strip()
 
     def blob_id(self, commit: str, path: str) -> str | None:
@@ -274,6 +279,7 @@ class Repo:
         return self._blob_ids[key]
 
     def blob(self, blob_id: str) -> bytes:
+        """The bytes of a blob."""
         return self.run("cat-file", "blob", blob_id)
 
 
@@ -430,6 +436,7 @@ class Tracker:
             self.cache_dir.mkdir(parents=True, exist_ok=True)
 
     def close(self) -> None:
+        """Delete the temporary blob files."""
         self.tmp.cleanup()
 
     def _path(self, blob_id: str) -> str:
@@ -464,6 +471,7 @@ class Tracker:
             raise
 
     def lines(self, blob_id: str) -> list[str]:
+        """The lines of a blob (cached)."""
         if blob_id not in self.lines_cache:
             if len(self.lines_cache) > 64:
                 self.lines_cache.clear()
@@ -587,6 +595,7 @@ def trace_lines(tracker: Tracker, start: str, path: str, lines: Sequence[int],
     depth = 0
 
     def finish(status: str, commit: str = "", at_path: str = "") -> None:
+        """End the trace of every live line with `status` (and BIC)."""
         for original, index in live.items():
             trace = traces[original]
             trace.status, trace.bic, trace.bic_path = status, commit, at_path
@@ -720,6 +729,7 @@ def merged_from(tracker: Tracker, change: Change, newer: str, index: int,
 
 
 def too_large(tracker: Tracker, *blobs: str) -> bool:
+    """True if any of the blobs is longer than the tracker allows."""
     return any(len(tracker.lines(blob)) > tracker.max_file_lines for blob in blobs)
 
 
@@ -831,6 +841,7 @@ class Row:
 
     @property
     def blame_kind(self) -> str:
+        """How the LHDiff trace saw the line change at blame's commit."""
         return self.trace.kind_at(self.blame.commit)
 
 
@@ -891,6 +902,7 @@ def fix_lines(repo: Repo, fix: Fix, tracker: Tracker, max_depth: int) -> list[Ro
 
 
 def short(commit: str) -> str:
+    """A commit hash shortened to 10 characters."""
     return commit[:10]
 
 
@@ -900,6 +912,7 @@ LINE_FIELDS = ["fix", "fix_subject", "file", "line", "text", "bic", "bic_first_a
 
 
 def line_record(row: Row) -> dict[str, object]:
+    """One row of lines.csv for a traced line."""
     return {
         "fix": row.fix, "fix_subject": row.fix_subject, "file": row.file, "line": row.line,
         "text": row.text, "bic": row.bic, "bic_first_appeared": row.first_appeared,
@@ -946,12 +959,15 @@ def summarise(rows: list[Row], counts: dict[str, int]) -> dict[str, object]:
 
 MANUAL_FIELDS = ["fix_hash", "fix_message", "file", "line", "line_text", "lhdiff_bic",
                  "lhdiff_first_appeared", "blame_bic", "lhdiff_bic_diff", "blame_bic_diff",
-                 "claude_assessment", "claude_reason", "human_verdict", "notes"]
-KEPT_FIELDS = ("claude_assessment", "claude_reason", "human_verdict", "notes")
+                 "ai_assessment", "ai_reason"]
+#: Written by hand (an AI-assisted assessment, preliminary and not
+#: human-verified), never by this script: a rerun copies them over unchanged.
+KEPT_FIELDS = ("ai_assessment", "ai_reason")
 Key = tuple[str, str, str]  # (fix hash, file, 1-indexed line)
 
 
 def manual_record(repo: Repo, row: Row) -> dict[str, str]:
+    """The computed columns of manual_check.csv for one row."""
     commit, path, line = row.bic_location
     return {
         "fix_hash": row.fix, "fix_message": row.fix_subject, "file": row.file,
@@ -964,14 +980,14 @@ def manual_record(repo: Repo, row: Row) -> dict[str, str]:
 
 def write_manual_check(repo: Repo, rows: list[Row], path: Path, size: int, seed: int,
                        resample: bool = False) -> tuple[int, int]:
-    """Write the sample of rows to check by hand. Returns (rows kept, rows drawn).
+    """Write the sample of rows to assess. Returns (rows kept, rows drawn).
 
     The sample is frozen: once `path` exists, a rerun keeps exactly its rows
     (recomputing their LHDiff and blame columns when the run still has them,
     else leaving them as they were), whatever the other settings. With
-    `resample`, a new seeded sample is drawn, and every old row that has a
-    human_verdict is kept as well. The hand-written columns (KEPT_FIELDS)
-    are never overwritten.
+    `resample`, a new seeded sample is drawn instead. The assessment columns
+    (KEPT_FIELDS) are never written by this function, only carried over for
+    rows that stay in the sample.
     """
     previous: list[dict[str, str]] = []
     if path.exists():
@@ -980,6 +996,7 @@ def write_manual_check(repo: Repo, rows: list[Row], path: Path, size: int, seed:
     by_key = {(r.fix, r.file, str(r.line)): r for r in rows}
 
     def key(record: dict[str, str]) -> Key:
+        """The (fix, file, line) key of a manual_check.csv record."""
         return record.get("fix_hash", ""), record.get("file", ""), record.get("line", "")
 
     if previous and not resample:
@@ -989,8 +1006,6 @@ def write_manual_check(repo: Repo, rows: list[Row], path: Path, size: int, seed:
         sample = random.Random(seed).sample(rows, min(size, len(rows)))
         keys = [(r.fix, r.file, str(r.line)) for r in sample]
         drawn = len(keys)
-        keys += [key(old) for old in previous
-                 if old.get("human_verdict", "").strip() and key(old) not in keys]
     old_by_key = {key(old): old for old in previous}
     # Build every record first (this runs git), then replace the file in one
     # step, so a failure or Ctrl-C part way leaves the old file intact.
@@ -1034,7 +1049,34 @@ def examples(repo: Repo, rows: list[Row], limit: int = 10) -> list[dict[str, str
     return out
 
 
+def record_runtime(path: Path, this_run: dict[str, float]) -> dict[str, object]:
+    """The runtime block for summary.json: this run, plus the latest cold- and
+    warm-cache runs.
+
+    A run that called LHDiff at all is recorded as `cold_cache` (it had to
+    compute results); one served entirely from the on-disk cache is
+    `warm_cache`. The other kind is carried over from the existing
+    summary.json at `path`, so both figures survive a rerun.
+    """
+    previous: dict[str, object] = {}
+    if path.exists():
+        try:
+            old = json.loads(path.read_text(encoding="utf-8")).get("runtime", {})
+            previous = old if isinstance(old, dict) else {}
+        except (OSError, ValueError):
+            previous = {}
+    kind = "cold_cache" if this_run["lhdiff_runs"] else "warm_cache"
+    runtime: dict[str, object] = {"this_run": {**this_run, "cache": kind.split("_")[0]}}
+    for name in ("cold_cache", "warm_cache"):
+        if name == kind:
+            runtime[name] = dict(this_run)
+        elif isinstance(previous.get(name), dict):
+            runtime[name] = previous[name]
+    return runtime
+
+
 def main(argv: list[str] | None = None) -> int:
+    """Command line: run SZZ on a repository and write the results."""
     parser = argparse.ArgumentParser(description="SZZ with LHDiff in place of git blame.")
     parser.add_argument("--repo", required=True, type=Path, help="git repository to analyse")
     parser.add_argument("--rev", default="HEAD", help="where to start looking for fixes")
@@ -1052,8 +1094,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--sample", type=int, default=25, help="rows in manual_check.csv")
     parser.add_argument("--seed", type=int, default=3110)
     parser.add_argument("--resample", action="store_true",
-                        help="draw a new manual_check.csv sample (rows with a human_verdict "
-                             "are kept); without it an existing sample is kept as it is")
+                        help="draw a new manual_check.csv sample; without it an existing "
+                             "sample is kept as it is")
     args = parser.parse_args(argv)
 
     try:
@@ -1106,9 +1148,9 @@ def main(argv: list[str] | None = None) -> int:
         "lhdiff_threshold": lhdiff.DEFAULT_THRESHOLD, "sample": args.sample, "seed": args.seed,
         "history": "first parent; lines a merge took from another parent are followed there",
     }
-    summary["runtime"] = {"seconds": round(elapsed, 1), "lhdiff_runs": tracker.calls,
-                          "lhdiff_seconds": round(tracker.seconds, 1),
-                          "cache_hits": tracker.hits}
+    this_run = {"seconds": round(elapsed, 1), "lhdiff_runs": tracker.calls,
+                "lhdiff_seconds": round(tracker.seconds, 1), "cache_hits": tracker.hits}
+    summary["runtime"] = record_runtime(args.out / "summary.json", this_run)
     (args.out / "summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     for name in ("fix_commits_scanned", "fixes_without_traceable_lines", "fixes_failed",
                  "fixes_analysed", "lines_traced", "lines_resolved", "bics", "bics_blame",

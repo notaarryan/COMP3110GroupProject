@@ -14,12 +14,15 @@ import json
 import subprocess
 from dataclasses import asdict, replace
 from pathlib import Path
+from typing import Any
 
-from tuning_eval import Evaluator, ROOT, Settings, write_csv
+from tuning_eval import Evaluator, ROOT, Row, Settings, write_csv
+
+Trial = tuple[Settings, Row]   # a configuration and its TOTAL row
 
 # Fixed pre-search values; never derive the search or decision from group data.
 BASELINE = Settings(0.45, 0.85, 15, 0.6)
-GRIDS = {
+GRIDS: dict[str, list[Any]] = {
     'threshold': [0.30, 0.35, 0.40, 0.45, 0.50, 0.55, 0.60, 0.65, 0.70],
     'split_cutoff': [0.70, 0.75, 0.80, 0.85, 0.90, 0.95, 1.0],
     'k': [5, 10, 15, 20, 30],
@@ -28,7 +31,7 @@ GRIDS = {
 MIN_GAIN_PP = 1.0
 
 
-def preference(settings):
+def preference(settings: Settings) -> tuple[Any, ...]:
     """Tie policy: fewer default changes, smaller distance, then field order."""
     values, base = asdict(settings), asdict(BASELINE)
     return (sum(values[key] != base[key] for key in values),
@@ -36,18 +39,21 @@ def preference(settings):
             tuple(values.values()))
 
 
-def best(trials):
+def best(trials: list[Trial]) -> Trial:
+    """The trial with the most correct lines; ties broken by `preference`."""
     return min(trials, key=lambda trial: (-trial[1]['correct'], preference(trial[0])))
 
 
-def select(trials):
+def select(trials: list[Trial]) -> tuple[Settings, Settings, float]:
+    """(selected, best candidate, its gain in pp): keep the baseline below MIN_GAIN_PP."""
     candidate, score = best(trials)
     baseline_score = next(score for settings, score in trials if settings == BASELINE)
     gain = score['accuracy'] - baseline_score['accuracy']
     return (candidate if gain >= MIN_GAIN_PP else BASELINE), candidate, gain
 
 
-def data_digest(root):
+def data_digest(root: Path) -> str:
+    """SHA-256 over every file under `root` (paths and bytes), for provenance."""
     digest = hashlib.sha256()
     for path in sorted(Path(root).rglob('*')):
         if path.is_file():
@@ -57,7 +63,8 @@ def data_digest(root):
     return digest.hexdigest()
 
 
-def main():
+def main() -> None:
+    """Run the fixed search, freeze the choice, then score the held-out set."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--provided', type=Path, default=Path('dataset/provided'))
     parser.add_argument('--group', type=Path, default=Path('dataset/new'))
@@ -68,11 +75,12 @@ def main():
         parser.error('selection and held-out evaluation datasets must differ')
     args.output.mkdir(parents=True, exist_ok=True)
     engine = Evaluator(args.backend, max_k=max(GRIDS['k']))
-    measured = {}
-    runs = []
-    trials = []
+    measured: dict[Settings, list[Row]] = {}
+    runs: list[Row] = []
+    trials: list[Trial] = []
 
-    def run(settings, stage, axis):
+    def run(settings: Settings, stage: str, axis: str) -> Row:
+        """Score `settings` once (cached), record the trial and return its TOTAL row."""
         if settings not in measured:
             rows = engine.evaluate(args.provided, settings)
             measured[settings] = rows
@@ -128,7 +136,7 @@ def main():
     final_rows = measured[selected] + engine.evaluate(args.group, selected)
     write_csv(args.output / 'baseline.csv', baseline_rows)
     write_csv(args.output / 'final.csv', final_rows)
-    comparison = []
+    comparison: list[Row] = []
     for phase, rows in [('before', baseline_rows), ('after', final_rows)]:
         totals = [row for row in rows if row['file'] == 'TOTAL']
         comparison.extend(dict(phase=phase, **row) for row in totals)

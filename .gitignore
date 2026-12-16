@@ -9,3 +9,6 @@ venv/
 .vscode/
 .idea/
 work/
+
+# Local assistant notes (never committed)
+CLAUDE.md

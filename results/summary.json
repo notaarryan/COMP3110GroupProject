@@ -1,16 +1,6 @@
 {
   "tool": {
     "datasets": {
-      "provided": {
-        "total": 298,
-        "correct": 260,
-        "change": 8,
-        "spurious": 10,
-        "eliminate": 20,
-        "missing": 0,
-        "incorrect": 38,
-        "accuracy": 87.25
-      },
       "new": {
         "total": 1642,
         "correct": 1619,
@@ -23,14 +13,14 @@
       }
     },
     "combined": {
-      "total": 1940,
-      "correct": 1879,
-      "change": 24,
-      "spurious": 16,
-      "eliminate": 21,
+      "total": 1642,
+      "correct": 1619,
+      "change": 16,
+      "spurious": 6,
+      "eliminate": 1,
       "missing": 0,
-      "incorrect": 61,
-      "accuracy": 96.86
+      "incorrect": 23,
+      "accuracy": 98.6
     },
     "new_by_change_type": {
       "datastruct": {
@@ -83,91 +73,27 @@
         "incorrect": 6,
         "accuracy": 97.52
       }
-    }
-  },
-  "baseline": {
-    "datasets": {
-      "provided": {
-        "total": 298,
-        "correct": 81,
-        "change": 1,
-        "spurious": 0,
-        "eliminate": 216,
-        "missing": 0,
-        "incorrect": 217,
-        "accuracy": 27.18
-      },
+    },
+    "changed_lines_only": {
       "new": {
-        "total": 1642,
-        "correct": 1453,
-        "change": 9,
-        "spurious": 0,
-        "eliminate": 180,
-        "missing": 0,
-        "incorrect": 189,
-        "accuracy": 88.49
-      }
-    },
-    "combined": {
-      "total": 1940,
-      "correct": 1534,
-      "change": 10,
-      "spurious": 0,
-      "eliminate": 396,
-      "missing": 0,
-      "incorrect": 406,
-      "accuracy": 79.07
-    },
-    "new_by_change_type": {
-      "datastruct": {
-        "total": 325,
-        "correct": 280,
+        "total": 170,
+        "correct": 165,
         "change": 0,
-        "spurious": 0,
-        "eliminate": 45,
+        "spurious": 5,
+        "eliminate": 0,
         "missing": 0,
-        "incorrect": 45,
-        "accuracy": 86.15
+        "incorrect": 5,
+        "accuracy": 97.06
       },
-      "rename": {
-        "total": 517,
-        "correct": 454,
+      "combined": {
+        "total": 170,
+        "correct": 165,
         "change": 0,
-        "spurious": 0,
-        "eliminate": 63,
+        "spurious": 5,
+        "eliminate": 0,
         "missing": 0,
-        "incorrect": 63,
-        "accuracy": 87.81
-      },
-      "reorder": {
-        "total": 212,
-        "correct": 171,
-        "change": 8,
-        "spurious": 0,
-        "eliminate": 33,
-        "missing": 0,
-        "incorrect": 41,
-        "accuracy": 80.66
-      },
-      "split": {
-        "total": 346,
-        "correct": 327,
-        "change": 0,
-        "spurious": 0,
-        "eliminate": 19,
-        "missing": 0,
-        "incorrect": 19,
-        "accuracy": 94.51
-      },
-      "wrap": {
-        "total": 242,
-        "correct": 221,
-        "change": 1,
-        "spurious": 0,
-        "eliminate": 20,
-        "missing": 0,
-        "incorrect": 21,
-        "accuracy": 91.32
+        "incorrect": 5,
+        "accuracy": 97.06
       }
     }
   },
@@ -179,97 +105,6 @@
     "errors": 0
   },
   "worst_tool_files": [
-    {
-      "dataset": "provided",
-      "file": "DoubleCache",
-      "version": 2,
-      "total": 12,
-      "correct": 2,
-      "change": 0,
-      "spurious": 0,
-      "eliminate": 10,
-      "missing": 0,
-      "incorrect": 10,
-      "accuracy": 16.67
-    },
-    {
-      "dataset": "provided",
-      "file": "TabFolder",
-      "version": 2,
-      "total": 12,
-      "correct": 6,
-      "change": 2,
-      "spurious": 2,
-      "eliminate": 2,
-      "missing": 0,
-      "incorrect": 6,
-      "accuracy": 50.0
-    },
-    {
-      "dataset": "provided",
-      "file": "SaveManager",
-      "version": 2,
-      "total": 6,
-      "correct": 3,
-      "change": 1,
-      "spurious": 0,
-      "eliminate": 2,
-      "missing": 0,
-      "incorrect": 3,
-      "accuracy": 50.0
-    },
-    {
-      "dataset": "provided",
-      "file": "DeltaProcessor",
-      "version": 2,
-      "total": 12,
-      "correct": 8,
-      "change": 0,
-      "spurious": 3,
-      "eliminate": 1,
-      "missing": 0,
-      "incorrect": 4,
-      "accuracy": 66.67
-    },
-    {
-      "dataset": "provided",
-      "file": "FontData",
-      "version": 2,
-      "total": 14,
-      "correct": 10,
-      "change": 2,
-      "spurious": 0,
-      "eliminate": 2,
-      "missing": 0,
-      "incorrect": 4,
-      "accuracy": 71.43
-    },
-    {
-      "dataset": "provided",
-      "file": "PluginSearchScope",
-      "version": 2,
-      "total": 8,
-      "correct": 6,
-      "change": 0,
-      "spurious": 0,
-      "eliminate": 2,
-      "missing": 0,
-      "incorrect": 2,
-      "accuracy": 75.0
-    },
-    {
-      "dataset": "provided",
-      "file": "ResourceCompareInput",
-      "version": 2,
-      "total": 15,
-      "correct": 12,
-      "change": 1,
-      "spurious": 2,
-      "eliminate": 0,
-      "missing": 0,
-      "incorrect": 3,
-      "accuracy": 80.0
-    },
     {
       "dataset": "new",
       "file": "reorder03",
@@ -297,17 +132,108 @@
       "accuracy": 82.61
     },
     {
-      "dataset": "provided",
-      "file": "asdf",
+      "dataset": "new",
+      "file": "wrap05",
       "version": 2,
-      "total": 6,
-      "correct": 5,
+      "total": 47,
+      "correct": 45,
+      "change": 0,
+      "spurious": 2,
+      "eliminate": 0,
+      "missing": 0,
+      "incorrect": 2,
+      "accuracy": 95.74
+    },
+    {
+      "dataset": "new",
+      "file": "wrap04",
+      "version": 2,
+      "total": 50,
+      "correct": 48,
+      "change": 1,
+      "spurious": 1,
+      "eliminate": 0,
+      "missing": 0,
+      "incorrect": 2,
+      "accuracy": 96.0
+    },
+    {
+      "dataset": "new",
+      "file": "wrap01",
+      "version": 2,
+      "total": 48,
+      "correct": 47,
       "change": 0,
       "spurious": 1,
       "eliminate": 0,
       "missing": 0,
       "incorrect": 1,
-      "accuracy": 83.33
+      "accuracy": 97.92
+    },
+    {
+      "dataset": "new",
+      "file": "wrap02",
+      "version": 2,
+      "total": 48,
+      "correct": 47,
+      "change": 0,
+      "spurious": 1,
+      "eliminate": 0,
+      "missing": 0,
+      "incorrect": 1,
+      "accuracy": 97.92
+    },
+    {
+      "dataset": "new",
+      "file": "datastruct01",
+      "version": 2,
+      "total": 65,
+      "correct": 64,
+      "change": 0,
+      "spurious": 1,
+      "eliminate": 0,
+      "missing": 0,
+      "incorrect": 1,
+      "accuracy": 98.46
+    },
+    {
+      "dataset": "new",
+      "file": "rename05",
+      "version": 2,
+      "total": 118,
+      "correct": 118,
+      "change": 0,
+      "spurious": 0,
+      "eliminate": 0,
+      "missing": 0,
+      "incorrect": 0,
+      "accuracy": 100.0
+    },
+    {
+      "dataset": "new",
+      "file": "rename04",
+      "version": 2,
+      "total": 112,
+      "correct": 112,
+      "change": 0,
+      "spurious": 0,
+      "eliminate": 0,
+      "missing": 0,
+      "incorrect": 0,
+      "accuracy": 100.0
+    },
+    {
+      "dataset": "new",
+      "file": "rename01",
+      "version": 2,
+      "total": 111,
+      "correct": 111,
+      "change": 0,
+      "spurious": 0,
+      "eliminate": 0,
+      "missing": 0,
+      "incorrect": 0,
+      "accuracy": 100.0
     }
   ]
 }
