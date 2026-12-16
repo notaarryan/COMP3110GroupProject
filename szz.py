@@ -125,15 +125,22 @@ COSMETIC = frozenset({"same", "whitespace", "rename", "split", "final"})
 
 
 Swap = tuple[str, str]  # (old identifier, new identifier)
+#: A Java type name by convention: UpperCamelCase (at least one lower-case letter).
+TYPE_NAME_RE = re.compile(r"[A-Z][\w$]*[a-z][\w$]*")
+#: Lines of unchanged context around a changed run, as in git's default hunks.
+HUNK_CONTEXT = 3
 
 
 def swapped_identifiers(old: str, new: str) -> list[Swap] | None:
     """The identifier swaps that turn `old` into `new`, or None.
 
     None if the lines differ in any other way: different tokens, a keyword,
-    or a swapped word that is called as a method (followed by "("). A method
-    swap such as `Math.min` -> `Math.max` changes behaviour, so it is never
-    treated as a rename.
+    a swapped word that is called as a method (followed by "("), or a swap
+    between two type names. A method swap such as `Math.min` -> `Math.max`,
+    or a type change such as `Object` -> `String`, changes behaviour, so it is
+    never treated as a rename. Type names are recognised by Java's naming
+    convention: a capital first letter and some lower case (`Object`, not
+    the constant `MAX`).
     """
     a, b = TOKEN_RE.findall(old), TOKEN_RE.findall(new)
     if len(a) != len(b):
@@ -148,6 +155,8 @@ def swapped_identifiers(old: str, new: str) -> list[Swap] | None:
             return None
         if i + 1 < len(a) and "(" in (a[i + 1], b[i + 1]):
             return None
+        if TYPE_NAME_RE.fullmatch(x) and TYPE_NAME_RE.fullmatch(y):
+            return None
         swaps.append((x, y))
     return swaps or None
 
@@ -156,27 +165,49 @@ def consistent_renames(old_lines: Sequence[str], new_lines: Sequence[str],
                        old_of: Sequence[int]) -> frozenset[Swap]:
     """Identifier swaps that one file change makes consistently.
 
-    A swap x -> y counts if at least two matched line pairs make it, x is
-    never swapped for anything else in the same change, x no longer appears
-    anywhere in the new version, and y -> x is not also a swap. One line that
-    swaps one variable for another, or two lines that swap the order of two
-    arguments, is a real edit; a variable renamed throughout a file is
-    cosmetic.
+    A swap x -> y counts if:
+    - at least two matched line pairs make it,
+    - x is never swapped for anything else in the same change,
+    - y -> x is not also a swap (that is two arguments trading places),
+    - and x no longer appears in the hunk around any line that makes the
+      swap, in the new version.
+
+    A hunk is a run of changed new lines (unmatched, or matched to different
+    text) plus HUNK_CONTEXT lines on each side, like a git diff hunk. The old
+    name may still be used elsewhere in the file, for example by another
+    method's parameter of the same name. One line that swaps one variable for
+    another is a real edit; a variable renamed throughout a method is cosmetic.
     """
+    changed = [old_of[i] < 0 or old_lines[old_of[i]] != new_lines[i]
+               for i in range(len(new_lines))]
     seen: Counter[Swap] = Counter()
     targets: dict[str, set[str]] = {}
+    where: dict[Swap, list[int]] = {}
     for new_index, old_index in enumerate(old_of):
-        if old_index < 0 or old_lines[old_index] == new_lines[new_index]:
+        if old_index < 0 or not changed[new_index]:
             continue
         for swap in set(swapped_identifiers(old_lines[old_index], new_lines[new_index]) or ()):
             seen[swap] += 1
             targets.setdefault(swap[0], set()).add(swap[1])
-    if not seen:
+            where.setdefault(swap, []).append(new_index)
+    candidates = [swap for swap, count in seen.items()
+                  if count >= 2 and len(targets[swap[0]]) == 1 and (swap[1], swap[0]) not in seen]
+    if not candidates:
         return frozenset()
-    still_used = {token for line in new_lines for token in IDENTIFIER_RE.findall(line)}
-    return frozenset(swap for swap, count in seen.items()
-                     if count >= 2 and len(targets[swap[0]]) == 1
-                     and swap[0] not in still_used and (swap[1], swap[0]) not in seen)
+
+    def hunk(index: int) -> range:
+        start = end = index
+        while start > 0 and changed[start - 1]:
+            start -= 1
+        while end + 1 < len(changed) and changed[end + 1]:
+            end += 1
+        return range(max(0, start - HUNK_CONTEXT), min(len(new_lines), end + HUNK_CONTEXT + 1))
+
+    def still_used(name: str, lines: list[int]) -> bool:
+        scope = {n for index in lines for n in hunk(index)}
+        return any(name in IDENTIFIER_RE.findall(new_lines[n]) for n in scope)
+
+    return frozenset(swap for swap in candidates if not still_used(swap[0], where[swap]))
 
 
 def change_kind(old: str, new: str, split: bool = False,

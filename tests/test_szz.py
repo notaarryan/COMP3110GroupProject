@@ -457,10 +457,39 @@ class LineTests(unittest.TestCase):
         old = ["return Math.max(lo, hi);", "check(lo, hi);"]
         new = ["return Math.max(hi, lo);", "check(hi, lo);"]
         self.assertEqual(szz.consistent_renames(old, new, [0, 1]), frozenset())
-        # start -> end on two lines, but start is still used elsewhere.
+        # start -> end on two lines, but start is still used next to them.
         old = ["a = start;", "b = start;", "c = start;"]
         new = ["a = end;", "b = end;", "c = start;"]
         self.assertEqual(szz.consistent_renames(old, new, [0, 1, 2]), frozenset())
+
+    def test_a_parameter_rename_where_other_methods_keep_the_old_name(self) -> None:
+        other = ["    void show(Object object) {", "        print(object);", "    }"]
+        filler = [f"    int f{i}() {{ return {i}; }}" for i in range(10)]
+        before = ["    void add(Object object) {", "        list.add(object);",
+                  "        count(object);", "    }"]
+        after = ["    void add(Object obj) {", "        list.add(obj);", "        count(obj);",
+                 "    }"]
+        old, new = other + filler + before, other + filler + after
+        renames = szz.consistent_renames(old, new, list(range(len(new))))
+        self.assertEqual(renames, frozenset({("object", "obj")}))   # show() still has object
+        self.assertEqual(szz.change_kind(before[1], after[1], renames=renames), "rename")
+
+    def test_swapped_compare_arguments_are_not_a_rename(self) -> None:
+        old = ["int c = compare(a, b);", "return compare(a, b) > 0;"]
+        new = ["int c = compare(b, a);", "return compare(b, a) > 0;"]
+        renames = szz.consistent_renames(old, new, [0, 1])
+        self.assertEqual(renames, frozenset())
+        self.assertEqual(szz.change_kind(old[0], new[0], renames=renames), "modified")
+
+    def test_a_type_change_is_not_a_rename(self) -> None:
+        old = ["private final Object value;", "final Object first = token.getValue();"]
+        new = ["private final String value;", "final String first = token.getValue();"]
+        self.assertIsNone(szz.swapped_identifiers(old[0], new[0]))
+        renames = szz.consistent_renames(old, new, [0, 1])
+        self.assertEqual(renames, frozenset())
+        self.assertEqual(szz.change_kind(old[0], new[0], renames=renames), "modified")
+        # A constant (all caps) is not a type name, so renaming one still counts.
+        self.assertEqual(szz.swapped_identifiers("x = MAX;", "x = LIMIT;"), [("MAX", "LIMIT")])
 
 
 @unittest.skipUnless(shutil.which("git"), "needs git")
