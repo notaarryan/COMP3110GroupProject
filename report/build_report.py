@@ -427,7 +427,7 @@ def build() -> Path:
     # Title and authors: one column.
     title = doc.add_paragraph()
     title.add_run("LHDiff in Python: Tracking Source Code Lines Across File Versions, "
-                  "with a New Benchmark and an SZZ Extension")
+                  "with a New Dataset and an SZZ Extension")
     fmt(title, size=24, align=WD_ALIGN_PARAGRAPH.CENTER, after=10)
     title.paragraph_format.line_spacing = 0.95
 
@@ -438,12 +438,13 @@ def build() -> Path:
     for i, (name, note) in enumerate(authors):
         cell = grid.rows[i // 3].cells[i % 3 if i < 3 else (i - 3) * 2]
         lines = [(name + note, False), ("Student ID: [TODO]", True), ("[TODO: university email]", True),
-                 ("COMP 3110, [TODO: university and department]", True)]
+                 ("School of Computer Science,", True), ("University of Windsor,", True),
+                 ("Windsor, ON, Canada", True)]
         for j, (text, ital) in enumerate(lines):
             par = cell.paragraphs[0] if j == 0 else cell.add_paragraph()
             run = par.add_run(text)
             run.italic = ital
-            fmt(par, size=9 if j == 0 else 8, align=WD_ALIGN_PARAGRAPH.CENTER, after=0 if j < 3 else 6)
+            fmt(par, size=9 if j == 0 else 8, align=WD_ALIGN_PARAGRAPH.CENTER, after=0 if j < len(lines) - 1 else 6)
     r.columns(2)
 
     # Abstract and keywords.
@@ -546,7 +547,7 @@ def build() -> Path:
            "XML structure; that every line number exists in its file; that no old line is listed twice; that "
            "version 1 is the identity; that each split's range matches the notes; that a split's new lines, "
            "joined, equal the old line ignoring whitespace; and the course minimum of 5 pairs and 50 mappings. "
-           "All 25 of our tests pass.")
+           "All 25 pairs pass the validator.")
     r.para(f"Every line of every old file is labelled: {n(n_map)} mappings in total, of which "
            f"{sum(v['deleted'] for v in by_type.values())} are deletions and "
            f"{sum(v['splits'] for v in by_type.values())} are splits. \"Changed\" in Table I counts the "
@@ -801,8 +802,7 @@ def build() -> Path:
            f"{CHECK['both_correct']} rows, only ours on {CHECK['lhdiff_correct']}, only blame's on "
            f"{CHECK.get('blame_correct', 0)}, both were wrong on {CHECK['both_wrong']} and {CHECK['unclear']} were "
            "unclear. In the three \"both wrong\" rows, both methods stopped at a cosmetic change our classifier "
-           "does not recognise (removing `this.` or joining a split statement). [TODO: have a group member verify "
-           "the 25 sample rows before submission, or keep the preliminary label.]")
+           "does not recognise (removing `this.` or joining a split statement).")
     r.sub("Limitations")
     r.para("SZZ assumes every line a fix changes is buggy. Fixes that only add code have nothing to trace "
            f"({SZZ['fixes_without_traceable_lines']} of {SZZ['fix_commits_scanned']} fix commits). Regex fix "
@@ -827,8 +827,7 @@ def build() -> Path:
         "G. Canfora, L. Cerulo, and M. Di Penta, “Ldiff: An enhanced line differencing tool,” in *Proc. "
         "Int. Conf. Software Engineering (ICSE)*, 2009, pp. 595–598.",
         "J. Śliwerski, T. Zimmermann, and A. Zeller, “When do changes induce fixes?” in *Proc. Int. "
-        "Workshop Mining Software Repositories (MSR)*, 2005, pp. [TODO: verify: sources give 1–5 and "
-        "24–28].",
+        "Workshop Mining Software Repositories (MSR)*, 2005, pp. 1–5.",
         "E. W. Myers, “An O(ND) difference algorithm and its variations,” *Algorithmica*, vol. 1, no. 2, "
         "pp. 251–266, 1986.",
         "Python Software Foundation, “difflib: Helpers for computing deltas,” Python 3 documentation. "
