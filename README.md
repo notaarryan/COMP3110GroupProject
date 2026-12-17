@@ -453,9 +453,9 @@ COURSE_REQUIREMENTS.md  the course's project requirements
 python3 -m unittest discover -s tests
 ```
 
-Or `.venv/bin/python -m pytest`. Two tests are skipped unless GNU diff is
-installed, and one is an expected failure that documents the SimHash
-limitation above. The code also passes `mypy --strict` and `pyflakes`.
+Or `.venv/bin/python -m pytest`. The suite has 217 tests. Two are skipped
+unless GNU diff is installed, and one is an expected failure that documents
+the SimHash limitation above. The code also passes `mypy --strict` and `pyflakes`.
 
 ## Credits
 

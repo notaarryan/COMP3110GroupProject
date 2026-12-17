@@ -110,7 +110,8 @@ python3 scorer.py dataset/provided dataset/new --backend difflib > results/produ
 
 (Checked 2026-12-16: the output is byte-identical, and all 55 rows still match
 `final.csv` in total/correct/change/spurious/eliminate.)
-The full test suite passes: **140 tests, 2 skips, 1 expected failure**.
+The full test suite passed at the time. Its current size and status are in
+the main README's "Tests" section, not here, so this write-up does not go stale.
 
 ## Files and P5 handoff
 
