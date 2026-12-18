@@ -431,13 +431,16 @@ def build() -> Path:
     fmt(title, size=24, align=WD_ALIGN_PARAGRAPH.CENTER, after=10)
     title.paragraph_format.line_spacing = 0.95
 
-    authors = [("Aryan Parmar", ""), ("Ujwal Bastola", ""), ("Tobi Ajadi", " [TODO: Ajadi or Aajadi?]"),
-               ("Nand Thaker", ""), ("Nifemi Koleosho", " [TODO: full name]")]
+    authors = [("Aryan Parmar", "110172529", "parmar3d@uwindsor.ca"),
+               ("Ujwal Bastola", "110177165", "bastola@uwindsor.ca"),
+               ("Tobi Ajadi", "110179280", "ajadit@uwindsor.ca"),
+               ("Nand Thaker", "110172786", "thaker31@uwindsor.ca"),
+               ("Oluwanifemi Koleosho", "110170729", "koleosh@uwindsor.ca")]
     grid = doc.add_table(rows=2, cols=3)
     grid.alignment = WD_TABLE_ALIGNMENT.CENTER
-    for i, (name, note) in enumerate(authors):
+    for i, (name, sid, email) in enumerate(authors):
         cell = grid.rows[i // 3].cells[i % 3 if i < 3 else (i - 3) * 2]
-        lines = [(name + note, False), ("Student ID: [TODO]", True), ("[TODO: university email]", True),
+        lines = [(name, False), ("Student ID: " + sid, True), (email, True),
                  ("School of Computer Science,", True), ("University of Windsor,", True),
                  ("Windsor, ON, Canada", True)]
         for j, (text, ital) in enumerate(lines):
