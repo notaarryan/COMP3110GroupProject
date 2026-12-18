@@ -452,7 +452,7 @@ def build() -> Path:
 
     # Abstract and keywords.
     par = doc.add_paragraph()
-    run = par.add_run("Abstract—")
+    run = par.add_run("Abstract: ")
     run.bold = run.italic = True
     run = par.add_run(
         "Line tracking maps each line of an old file version to its line in a new version, or reports it as "
@@ -473,7 +473,7 @@ def build() -> Path:
     fmt(par, size=9, after=4)
 
     par = doc.add_paragraph()
-    run = par.add_run("Index Terms—")
+    run = par.add_run("Index Terms: ")
     run.bold = run.italic = True
     run = par.add_run("line tracking, source code differencing, LHDiff, SimHash, software evolution, "
                       "bug-introducing changes, SZZ")
